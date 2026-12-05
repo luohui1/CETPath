@@ -98,6 +98,20 @@ def inherit(old_sents, new_sents, table, merge):
     return n
 
 
+def coverage(old_pg, new_pg, vocab, pad=3.0):
+    """旧页认得的词（≥3 个字母）的中心有多少落在新词框里：OCR 漏掉一段时这个比例会掉下来
+    （叠影、碎词仍落在新词框内；中文乱码不算）"""
+    old = [w for w in old_pg["w"] if ALPHA_RE.fullmatch(w[0]) and len(w[0]) >= 3 and PW.known(w[0].lower(), vocab)]
+    if not old:
+        return 1.0
+    boxes = [(w[1] - pad, w[2] - pad, w[3] + pad, w[4] + pad) for w in new_pg["w"]]
+    hit = 0
+    for w in old:
+        cx, cy = (w[1] + w[3]) / 2, (w[2] + w[4]) / 2
+        hit += any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in boxes)
+    return hit / len(old)
+
+
 def clean_quote(quote, pages, page_no):
     """解析里的定位句是按旧词框抄的（可能是 m ark 这种碎词）：按字母在新页面句子里找回干净原文"""
     q = letters(quote)
@@ -116,8 +130,15 @@ def clean_quote(quote, pages, page_no):
                 continue
             at = max(0, m.a - m.b)
         end = min(len(pos), at + len(q)) - 1
-        if end > at:
-            return text[pos[at] : pos[end] + 1]
+        if end <= at:
+            continue
+        a, b = pos[at], pos[end] + 1
+        # OCR 改掉多出或缺的字母后长度对不上：首尾扩到整词
+        while a > 0 and text[a - 1].isalpha():
+            a -= 1
+        while b < len(text) and text[b].isalpha():
+            b += 1
+        return text[a:b]
     return None
 
 
@@ -125,6 +146,31 @@ def keep_gloss(g, s):
     words = {w.lower() for w in RAR.TOKEN_RE.findall(s)}
     kept = {w: v for w, v in g.items() if w.lower() in words}
     return kept or None
+
+
+def relocate(edata, pages, changed):
+    moved = lost = 0
+    for q in (edata.get("questions") or {}).values():
+        loc = (q.get("fields") or {}).get("locate") or {}
+        if not loc.get("quote") or not loc.get("words"):
+            continue
+        hint = {loc["page"]} if loc.get("page") else None
+        hit = SE.find_quote_on_pages(loc["quote"], pages, hint_pages=hint) \
+            or SE.find_quote_on_pages(loc["quote"], pages)
+        if (not hit or hit[2] == "partial") and loc.get("page") in changed:
+            cq = clean_quote(loc["quote"], pages, loc.get("page"))
+            chit = cq and SE.find_quote_on_pages(cq, pages, hint_pages=hint)
+            if chit and (not hit or chit[2] != "partial"):
+                hit = chit
+                loc["quote"] = cq
+        if hit:
+            if [loc.get("page"), loc.get("words")] != [hit[0], hit[1]]:
+                loc["page"], loc["words"] = hit[0], hit[1]
+                moved += 1
+        elif loc.get("page") in changed:
+            loc.pop("words")
+            lost += 1
+    return moved, lost
 
 
 def main():
@@ -168,10 +214,12 @@ def main():
             new_pg = RAR.assemble_from_raw_items(tess_items(doc[pi], pg["width"], pg["height"], a.langs), pg["width"], pg["height"], vocab)
             new_bad, new_letters = bad_rate(new_pg, vocab)
             # 双层叠影页（同一行文字出现两遍）旧字母数虚高一倍，新结果干净时允许字母数减半
-            ok = new_bad <= old_bad * 0.5 and (
+            cov = coverage(pg, new_pg, vocab)
+            ok = new_bad <= old_bad * 0.5 and cov >= 0.9 and (
                 new_letters >= old_letters * 0.9 or (new_bad <= 0.02 and new_letters >= old_letters * 0.4)
             )
-            print(f"{pid} p{pi + 1}: 生词率 {old_bad:.1%} → {new_bad:.1%}，字母 {old_letters} → {new_letters}{'' if ok else '  不换'}")
+            print(f"{pid} p{pi + 1}: 生词率 {old_bad:.1%} → {new_bad:.1%}，字母 {old_letters} → {new_letters}，"
+                  f"旧词保留 {cov:.0%}{'' if ok else '  不换'}")
             if ok:
                 old_s += pg["s"]
                 new_s += new_pg["s"]
@@ -197,26 +245,7 @@ def main():
         ep = root / "explain" / f"{pid}.json"
         if ep.exists():
             edata = json.loads(ep.read_text("utf-8"))
-            moved = lost = 0
-            for q in (edata.get("questions") or {}).values():
-                loc = (q.get("fields") or {}).get("locate") or {}
-                if not loc.get("quote") or not loc.get("words"):
-                    continue
-                hint = {loc["page"]} if loc.get("page") else None
-                hit = SE.find_quote_on_pages(loc["quote"], wdata["pages"], hint_pages=hint) \
-                    or SE.find_quote_on_pages(loc["quote"], wdata["pages"])
-                if not hit and loc.get("page") in changed:
-                    cq = clean_quote(loc["quote"], wdata["pages"], loc.get("page"))
-                    hit = cq and SE.find_quote_on_pages(cq, wdata["pages"], hint_pages=hint)
-                    if hit:
-                        loc["quote"] = cq
-                if hit:
-                    if [loc.get("page"), loc.get("words")] != [hit[0], hit[1]]:
-                        loc["page"], loc["words"] = hit[0], hit[1]
-                        moved += 1
-                elif loc.get("page") in changed:
-                    loc.pop("words")
-                    lost += 1
+            moved, lost = relocate(edata, wdata["pages"], changed)
             ep.write_text(json.dumps(edata, ensure_ascii=False, indent=1) + "\n", "utf-8")
             notes.append(f"解析定位改 {moved}、丢 {lost}")
         print(f"  → {pid} 换了 {changed}；" + "，".join(notes))
