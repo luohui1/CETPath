@@ -62,9 +62,14 @@ export async function loadIeltsPaper(id: string): Promise<IeltsPaper> {
   const p = await fetchJson<IeltsPaper>(`/ielts/papers/${encodeURIComponent(id)}.json`);
   if (p.listeningRef && !p.listening) {
     const ref = await fetchJson<IeltsPaper>(`/ielts/papers/${encodeURIComponent(p.listeningRef)}.json`);
-    return { ...p, listening: ref.listening };
+    return { ...p, listening: withLocalAudio(p.listeningRef, ref.listening) };
   }
-  return p;
+  return { ...p, listening: withLocalAudio(id, p.listening) };
+}
+
+/** Papers from the public data pack carry no audioUrl; their audio lives at `/ielts/audio/<id>-p<part>.mp3`. */
+function withLocalAudio(id: string, parts: IeltsPaper["listening"]): IeltsPaper["listening"] {
+  return parts?.map((lp) => (lp.audioUrl ? lp : { ...lp, audioUrl: `/ielts/audio/${encodeURIComponent(id)}-p${lp.part}.mp3` }));
 }
 
 /**

@@ -242,14 +242,18 @@ npm run dev
 | 压缩包 | 解压路径 | 内容说明 |
 | --- | --- | --- |
 | `cetpath-papers.tar.gz` | `public/papers/` | **173 套**纯净原卷包（四级 68 套、六级 68 套、考研英语一 21 套 `2005–2025`、考研英语二 16 套 `2010–2025`），仅含原卷/数字原卷 PDF、词级坐标 JSON 与客观题标准答案，不含第三方解析 |
-| `cetpath-ielts.tar.gz` | `public/ielts/` | **124 套**剑桥雅思纯净原卷包（C5–C21 学术类 A 类 68 套 + 培训类 G 类 56 套），仅含纯英文原卷题面、图表与客观题答案键，不含第三方解析、机经或外链音频 |
+| `cetpath-ielts.tar.gz` | `public/ielts/` | **124 套**剑桥雅思纯净原卷包（C5–C21 学术类 A 类 68 套 + 培训类 G 类 56 套），仅含纯英文原卷题面、图表与客观题答案键，不含第三方解析和机经；听力音频见 `cetpath-ielts-audio.tar.gz` |
 | `cetpath-dict.tar.gz` | `public/dict/` | 离线词典分片（ECDICT）、**五大考纲词书（四级 / 六级 / 考研 / 雅思 / 托福）**、真题高频核心考义（`core.json`）、真题精选例句（`examples/`）、词根词缀（OpenEtymology）与易混词数据 |
+| `cetpath-audio.tar.gz` | `public/audio/` | 四六级听力原音频 100 个 MP3（四级、六级各 49 套 + 2016 年样卷 2 份），不含单词发音 |
+| `cetpath-ielts-audio.tar.gz` | `public/ielts/audio/` | 剑桥雅思听力音频 284 段（A 类 68 套 + G 类 3 套，每套 4 个 Part；其余 G 类与同册 A 类共用听力），按 `<卷号>-p<Part>.mp3` 命名，单声道 64 kbps |
 
 ```bash
 # 在项目根目录一键解压
 tar -xzf cetpath-papers.tar.gz -C public
 tar -xzf cetpath-ielts.tar.gz -C public
 tar -xzf cetpath-dict.tar.gz -C public
+tar -xzf cetpath-audio.tar.gz -C public
+tar -xzf cetpath-ielts-audio.tar.gz -C public
 ```
 
 #### 方式二：从原始资料构建与增强
