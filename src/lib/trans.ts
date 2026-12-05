@@ -8,7 +8,7 @@
  */
 
 /** 卷面 JSON / 词框 / 译文 / 解析统一数据版本号：更新数据后递增即可同时穿透浏览器磁盘缓存与 SW 缓存 */
-export const PAPER_DATA_VER = "20261204c";
+export const PAPER_DATA_VER = "20261205a";
 
 /** 句子规范化：只留小写字母和数字，中间一个空格 */
 export function normSentence(text: string): string {
