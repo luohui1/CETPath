@@ -4,7 +4,7 @@ import { Shuffle, ArrowRight } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Button, Card, EmptyState, LoadingBlock, Segmented } from "@/components/ui";
 import { PixelIcon } from "@/components/PixelIcon";
-import { ieltsPaperLabel, loadWritingJj, useIeltsIndex } from "../data";
+import { IELTS_OFFICIAL_SAMPLES, ieltsPaperLabel, loadWritingJj, useIeltsIndex } from "../data";
 import { useIeltsAttempts } from "../store";
 import { DeleteRunButton } from "./DeleteRunButton";
 import type { IeltsAttemptRow, IeltsExamId, IeltsRunMode, IeltsSkill, WritingJjItem } from "../types";
@@ -140,6 +140,14 @@ export function IeltsPracticeView({ exam }: { exam: IeltsExamId }) {
           );
         })}
       </div>
+      <a
+        className="-mt-5 mb-6 inline-block text-[13px] text-[var(--blue)] hover:underline"
+        href={IELTS_OFFICIAL_SAMPLES}
+        target="_blank"
+        rel="noreferrer"
+      >
+        雅思官方免费样题（ielts.org）↗
+      </a>
 
       {/* Mode Switch Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

@@ -15,7 +15,7 @@ import type { TransLookup } from "@/lib/trans";
 import type { WordClick } from "@/components/WordText";
 import { cn } from "@/lib/utils";
 import { Button, Card, EmptyState, LoadingBlock, PageHeader, Segmented } from "@/components/ui";
-import { loadSpeaking } from "../data";
+import { IELTS_OFFICIAL_SAMPLES, loadSpeaking } from "../data";
 import { detectClickedWord, type ClickedWordHit } from "../exam/highlightDom";
 import { makeRunId, patchSpeakingProgress, useIeltsSpeakingRows } from "../store";
 import type { IeltsRecordingRow, SpeakingData, SpeakingQuestion, SpeakingTopic } from "../types";
@@ -178,7 +178,15 @@ export function SpeakingPage() {
 
   return (
     <div>
-      <PageHeader title="雅思口语练习" desc="先听考官提问、自己开口录音作答，再解锁示范答案与地道表达。练习进度与收藏自动跨设备同步，个人录音仅保存在本机。" />
+      <PageHeader
+        title="雅思口语练习"
+        desc="先听考官提问、自己开口录音作答，再解锁示范答案与地道表达。考官提问为 AI 合成语音。练习进度与收藏自动跨设备同步，个人录音仅保存在本机。"
+        actions={
+          <a className="pill" href={IELTS_OFFICIAL_SAMPLES} target="_blank" rel="noreferrer">
+            雅思官方样题 ↗
+          </a>
+        }
+      />
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <Segmented

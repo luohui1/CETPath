@@ -27,6 +27,9 @@ async function fetchJson<T>(url: string): Promise<T> {
   return cache.get(url) as Promise<T>;
 }
 
+/** Free official sample questions on ielts.org (linked out, not mirrored). */
+export const IELTS_OFFICIAL_SAMPLES = "https://ielts.org/take-a-test/preparation-resources/sample-test-questions";
+
 export const peekIeltsIndex = () => resolved.get("/ielts/index.json") as IeltsIndex | undefined;
 export const loadIeltsIndex = () => fetchJson<IeltsIndex>("/ielts/index.json");
 export const loadWritingJj = () => fetchJson<WritingJjItem[]>("/ielts/writing-jj.json").catch(() => [] as WritingJjItem[]);
