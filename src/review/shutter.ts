@@ -1,4 +1,4 @@
-import { db, dayKey } from "@/lib/db";
+import { bumpDay, db, dayKey } from "@/lib/db";
 import type { DictEntry } from "@/lib/dict";
 import type { CardRow } from "@/lib/db";
 import { buildQueue, Rating, reviewWord, State, todayStats, type QueueItem } from "@/lib/learning";
@@ -133,7 +133,16 @@ export interface ShutterDay {
 export async function loadShutterDay(): Promise<ShutterDay> {
   const s = await getSettings();
   const today = dayKey();
-  if (s.shutterToday?.day === today) return s.shutterToday;
+  const cached = s.shutterToday;
+  if (cached?.day === today) {
+    // 今天中途从生词本删掉、还没记过的词不再出现
+    const cards = await db.cards.bulkGet(cached.words.map((w) => w.word));
+    const words = cached.words.filter((w, i) => !(w.origin === "vocab" && w.isNew && !cached.rated.includes(w.word) && !cards[i]));
+    if (words.length === cached.words.length) return cached;
+    const d = { ...cached, words };
+    await saveShutterDay(d);
+    return d;
+  }
   const d: ShutterDay = { day: today, words: await buildShutterQueue(), pass: 0, known: [], rated: [] };
   await saveShutterDay(d);
   return d;
@@ -154,8 +163,10 @@ export async function moreShutterWords(d: ShutterDay, n: number): Promise<QueueI
 /** 第一遍标熟：记进 FSRS；新词第一次见就熟，以后不再排进来。返回原来的卡片，撤销时放回去 */
 export async function rateKnown(item: QueueItem): Promise<CardRow | null> {
   const prev = (await db.cards.get(item.word)) ?? null;
-  await reviewWord(item, item.isNew ? Rating.Easy : Rating.Good);
-  if (item.isNew) await db.cards.update(item.word, { known: true });
+  // 单子是早上排的，中间可能已在闪卡里学过：按卡片现在的状态算是不是新词
+  const isNew = !prev || prev.state === State.New;
+  await reviewWord(item, isNew ? Rating.Easy : Rating.Good);
+  if (isNew) await db.cards.update(item.word, { known: true });
   return prev;
 }
 
@@ -165,7 +176,15 @@ export async function rateUnknown(item: QueueItem, peeked: boolean) {
   if (peeked) await addFragility(item.word);
 }
 
+/** 撤销刚才那次标熟：卡片、复习记录和今天的计数都退回去 */
 export async function undoRate(word: string, prev: CardRow | null) {
-  if (prev) await db.cards.put(prev);
-  else await db.cards.delete(word);
+  await db.transaction("rw", db.cards, db.logs, db.days, async () => {
+    if (prev) await db.cards.put(prev);
+    else await db.cards.delete(word);
+    const last = await db.logs.where("word").equals(word).last();
+    if (last?.id != null && last.day === dayKey()) {
+      await db.logs.delete(last.id);
+      await bumpDay({ reviews: -1, newWords: !prev || prev.state === State.New ? -1 : 0 });
+    }
+  });
 }
