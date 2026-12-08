@@ -227,7 +227,7 @@ export function ShutterSession({ onExit }: { onExit: () => void }) {
 
   const rows = plan.words.filter((q) => !plan.known.includes(q.word) || justKnown.has(q.word));
   const left = plan.words.filter((q) => !plan.known.includes(q.word)).length;
-  const finished = plan.words.length === 0 || left === 0 || (plan.pass >= passes && !overtime);
+  const finished = plan.words.length === 0 || (left === 0 && justKnown.size === 0) || (plan.pass >= passes && !overtime);
 
   if (finished) {
     return (
