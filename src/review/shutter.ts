@@ -1,11 +1,13 @@
 import { db, dayKey } from "@/lib/db";
 import type { DictEntry } from "@/lib/dict";
-import { buildQueue, State, type QueueItem } from "@/lib/learning";
+import type { CardRow } from "@/lib/db";
+import { buildQueue, Rating, reviewWord, State, todayStats, type QueueItem } from "@/lib/learning";
 import { getSettings, setSetting, type Settings } from "@/lib/settings";
 
 /*
- * 瞬猜词尺（ShutterVocab）的规则：一页 15 个词，遮住中文一路往下滑。
- * 每个词每天只有第一遍的结果记进 FSRS（秒懂=认识，假熟=模糊，揭开=不认识），同页后面几遍只是当场重刷。
+ * 瞬猜词尺（ShutterVocab）的规则：今天的词排成一张单子，遮住中文自己往下看，会的点"熟"。
+ * 一天看几遍可以设；每遍只剩没标熟的词。每个词只有第一遍的结果记进 FSRS：
+ * 标熟=认识（新词第一次见就标熟，以后不再出现），没标熟=不认识。后面几遍只是当场重刷。
  */
 export const PAGE_SIZE = 15;
 export const FAST_MS = 1200; // 1.2 秒内滑过算秒懂
@@ -37,7 +39,7 @@ export async function fragileExtra(exclude = new Set<string>()): Promise<QueueIt
   const now = Date.now();
   const back = (c: { last_review?: number }) => (c.last_review ? (now - c.last_review) / DAY : -1);
   return (await db.cards.toArray())
-    .filter((c) => c.state !== State.New && (c.fragility ?? 0) > 0 && c.due > now && !exclude.has(c.word))
+    .filter((c) => c.state !== State.New && !c.known && (c.fragility ?? 0) > 0 && c.due > now && !exclude.has(c.word))
     .filter((c) => {
       const d = back(c);
       return (d >= 6 && d < 8) || (d >= 13 && d < 15);
@@ -117,4 +119,53 @@ export function shuffleAvoid<T>(list: T[], tail: T[], rand = Math.random): T[] {
     if (j >= 0) [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/** 今天的词单：中途退出、隔几小时再看下一遍都接着这一份 */
+export interface ShutterDay {
+  day: string;
+  words: QueueItem[];
+  pass: number; // 已经看完几遍
+  known: string[]; // 今天标熟的词
+  rated: string[]; // 已经记进 FSRS 的词
+}
+
+export async function loadShutterDay(): Promise<ShutterDay> {
+  const s = await getSettings();
+  const today = dayKey();
+  if (s.shutterToday?.day === today) return s.shutterToday;
+  const d: ShutterDay = { day: today, words: await buildShutterQueue(), pass: 0, known: [], rated: [] };
+  await saveShutterDay(d);
+  return d;
+}
+
+export function saveShutterDay(d: ShutterDay) {
+  return setSetting("shutterToday", d);
+}
+
+/** 再加一批新词到今天的单子后面 */
+export async function moreShutterWords(d: ShutterDay, n: number): Promise<QueueItem[]> {
+  const have = new Set(d.words.map((w) => w.word));
+  const fresh = d.words.filter((w) => w.isNew && !d.rated.includes(w.word)).length;
+  const { newWords } = await todayStats();
+  return (await buildQueue(0, newWords + fresh + n)).filter((q) => q.isNew && !have.has(q.word)).slice(0, n);
+}
+
+/** 第一遍标熟：记进 FSRS；新词第一次见就熟，以后不再排进来。返回原来的卡片，撤销时放回去 */
+export async function rateKnown(item: QueueItem): Promise<CardRow | null> {
+  const prev = (await db.cards.get(item.word)) ?? null;
+  await reviewWord(item, item.isNew ? Rating.Easy : Rating.Good);
+  if (item.isNew) await db.cards.update(item.word, { known: true });
+  return prev;
+}
+
+/** 第一遍看完还没标熟的词记成不认识；揭开看过中文的再记一次易忘 */
+export async function rateUnknown(item: QueueItem, peeked: boolean) {
+  await reviewWord(item, Rating.Again);
+  if (peeked) await addFragility(item.word);
+}
+
+export async function undoRate(word: string, prev: CardRow | null) {
+  if (prev) await db.cards.put(prev);
+  else await db.cards.delete(word);
 }

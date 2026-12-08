@@ -179,7 +179,7 @@ export async function buildQueue(extraNew = 0, dailyNew?: number): Promise<Queue
   dailyNew ??= settings.dailyNew;
   const due = await db.cards.where("due").belowOrEqual(now).toArray();
   const reviews = due
-    .filter((c) => c.state !== State.New)
+    .filter((c) => c.state !== State.New && !c.known)
     .sort((a, b) => a.due - b.due)
     .map((c) => ({ word: c.word, origin: c.origin, bookId: c.bookId, isNew: false }));
 
@@ -227,7 +227,7 @@ export async function pendingCounts(dailyNew?: number) {
   const dueReviews = await db.cards
     .where("due")
     .belowOrEqual(now)
-    .filter((c) => c.state !== State.New)
+    .filter((c) => c.state !== State.New && !c.known)
     .count();
   const today = await todayStats();
   const newLeft = Math.max(0, dailyNew - today.newWords);
@@ -278,5 +278,6 @@ export function memoryLevel(row: CardRow | undefined) {
 
 /** 稳定度超过 21 天视为已掌握 */
 export function isMastered(row: CardRow) {
+  if (row.known) return true;
   return row.state === State.Review && row.stability >= 21;
 }
