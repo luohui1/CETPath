@@ -64,6 +64,7 @@ export interface ReviewLogRow {
 export type AttemptMode = "exam" | "free" | "practice" | "retry";
 
 export interface AttemptRow {
+  finalGrades?: import("./finalExam").WritingGrades;
   paperId: string;
   answers: Record<string, string>; // 题目 id -> 选项
   texts: Record<string, string>; // 题目 id -> 主观题作答

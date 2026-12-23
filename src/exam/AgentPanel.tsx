@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import {
   ArrowCounterClockwise,
@@ -30,6 +30,8 @@ import {
   remember,
   setPickedModel,
   streamChat,
+  thinkingEnabled,
+  thinkingKey,
   useAgentState,
   useAgentModels,
   type AgentContext,
@@ -352,6 +354,7 @@ export function AgentPanel({
       let answer = "";
       // 只有真正查询本机数据的工具（查词、读生词本、读薄弱点）才需要继续下一轮请求；
       // 展示类卡片（结构图、答案图、词汇卡、批改卡、题卡）本轮已渲染完毕，直接结束，避免二次复读刷屏
+      const reasoning = thinkingEnabled() ? new Map<string, string>() : undefined;
       for (let step = 0; step < 4; step++) {
         const cur = curList;
         setThink("");
@@ -362,6 +365,7 @@ export function AgentPanel({
           ctl.signal,
           true,
           setThink,
+          reasoning,
         );
         if (r.text) answer = r.text;
         curList = [
@@ -832,8 +836,9 @@ export function AgentPanel({
             style={{ outline: "none", ...(draft ? {} : { height: 26 }) }}
             aria-label="追问"
           />
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <ModelPicker />
+            <ThinkingToggle />
             <span className="flex-1" />
             <span className="hidden text-[11.5px] text-[#94a3b8] sm:inline">
               Enter 发送
@@ -870,6 +875,41 @@ export function AgentPanel({
 }
 
 /** 输入框左下角模型徽章：演示模式下提供一键接入自己模型的直达胶囊；多模型时支持即时切换 */
+function subscribeThinking(update: () => void) {
+  window.addEventListener("storage", update);
+  window.addEventListener(thinkingKey, update);
+  return () => {
+    window.removeEventListener("storage", update);
+    window.removeEventListener(thinkingKey, update);
+  };
+}
+
+export function ThinkingToggle() {
+  const models = useAgentModels();
+  const enabled = useSyncExternalStore(subscribeThinking, thinkingEnabled);
+  if (!models?.models.some(name => /deepseek/i.test(name))) return null;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label="深度思考"
+      title="仅用于 DeepSeek 对话，从下一次提问生效"
+      onClick={() => {
+        localStorage.setItem(thinkingKey, enabled ? "off" : "on");
+        window.dispatchEvent(new Event(thinkingKey));
+      }}
+      className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium",
+        enabled ? "bg-[#e6f1ff] text-[var(--blue)]" : "bg-[#f1f5f9] text-[#475569]")}
+    >
+      深度思考
+      <span className={cn("flex h-4 w-7 items-center rounded-full p-0.5", enabled ? "justify-end bg-[var(--blue)]" : "bg-[#94a3b8]")}>
+        <span className="size-3 rounded-full bg-white" />
+      </span>
+    </button>
+  );
+}
+
 function ModelPicker() {
   const m = useAgentModels();
   const [v, setV] = useState(() => pickedModel() ?? "");

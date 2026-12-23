@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import gc
+import io
+from unittest.mock import patch
 import http.client
 import json
 import pathlib
@@ -52,6 +54,43 @@ class TestAgentServerAuthAndSync(unittest.TestCase):
         conn.close()
         parsed = json.loads(data.decode()) if data else None
         return resp.status, parsed, set_cookie
+
+    def test_reading_alignment_and_cache(self):
+        path = "/api/agent/reading"
+        data = {"paper": "test", "lines": ["They gave up."], "generate": True}
+        cfg = dict(model="mock", api_key="mock", base_url="http://127.0.0.1:1")
+        srv.save(dict(cfg, access_code="test"))
+        self.assertEqual(self.req("POST", path, data)[0], 403)
+        srv.save(cfg)
+        pairs = [["他们", [1]], ["放弃了。", [2, 3]]]
+
+        def response(parts):
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps([parts])}}]}).encode())
+
+        with patch.object(srv, "upstream", side_effect=[response(pairs[:1]), response(pairs)]) as model:
+            self.assertEqual(self.req("POST", path, data)[1]["rows"], [pairs[:1]])
+            self.assertEqual(self.req("POST", path, dict(data, generate=False))[1]["rows"], [None])
+            self.assertEqual(self.req("POST", path, data)[1]["rows"], [pairs])
+            self.assertEqual(self.req("POST", path, data)[1]["rows"], [pairs])
+            self.assertEqual(self.req("POST", path, dict(data, paper="other", generate=False))[1]["rows"], [None])
+            self.assertEqual(model.call_count, 2)
+
+    def test_reading_retries_only_missing_lines(self):
+        path = "/api/agent/reading"
+        srv.save(dict(model="mock", api_key="mock", base_url="http://127.0.0.1:1"))
+        data = {"paper": "p", "lines": ["She left.", "I stayed."], "generate": True}
+        first = [["她", [1]], ["走了。", [2]]]
+        second = [["我留下了。", [1, 2]]]
+
+        def reply(rows):
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps(rows)}}]}).encode())
+
+        with patch.object(srv, "upstream", side_effect=[
+            reply([first, [["我留下了。", ["1", 99]]]]), reply([second]),
+        ]) as model:
+            self.assertEqual(self.req("POST", path, data)[1]["rows"], [first, [["我留下了。", [1]]]])
+            self.assertEqual(self.req("POST", path, data)[1]["rows"], [first, second])
+            self.assertEqual(json.loads(model.call_args.args[1][1]["content"]), [["1:I", "2:stayed."]])
 
     def test_auth_me_head_register_lock_and_ielts_sync(self) -> None:
         # 1. 未登录时 GET 与 HEAD /api/auth/me 均返回 401（配合 Caddy forward_auth）

@@ -91,7 +91,7 @@ function AnswerSheet({
           {/* 刚交卷：分数像盖章一样按下去 */}
           <div className="flex items-center gap-2">
             <div className={cn("flex items-baseline gap-2", submitted && justSubmitted && "stamp-in [--stamp-rot:0deg]")}>
-              <span className="text-[14px] text-[var(--ink-700)]">{submitted ? "得分" : practice ? "答对" : "已答"}</span>
+              <span className="text-[14px] text-[var(--ink-700)]">{submitted ? (attempt?.paperId.startsWith("ucas-b-") ? "答对" : "得分") : practice ? "答对" : "已答"}</span>
               <span className="num text-[28px] leading-8">
                 {submitted ? (attempt?.score ?? 0) : practice ? choice.filter((q) => answers[q.id] === q.answer).length : answered}
                 <span className="text-[15px] text-[var(--ink-500)]"> / {submitted ? (attempt?.total ?? choice.length) : practice ? answered : choice.length}</span>
@@ -304,7 +304,11 @@ function ExplainPanel({ paper, answers, elapsed, onJump }: { paper: Paper; answe
           );
         })}
         <p className="text-[13px] leading-5 text-[var(--ink-500)]">
-          解析整理自各套真题的官方解析{aiCount ? `；其中 ${aiCount} 题官方解析缺失或残缺，由 AI 补写，标了「AI 解析」，仅供参考` : ""}。写作和翻译的参考范文在「作答」里。
+          {paper.exam === "ucas-b" ? (
+            <>{aiCount ? "AI 根据原文、听力稿和所附答案补写了解析和写作示例。" : "解析和写作示例来自随卷材料。"}交卷后在「作答」中查看两篇写作示例。</>
+          ) : (
+            <>解析整理自各套真题的官方解析{aiCount ? `；其中 ${aiCount} 题官方解析缺失或残缺，由 AI 补写，标了「AI 解析」，仅供参考` : ""}。写作和翻译的参考范文在「作答」里。</>
+          )}
         </p>
       </div>
     </div>
@@ -535,7 +539,7 @@ function WritePanel({
                 <AnswerBox
                   key={q.id}
                   q={q}
-                  name={qs.length > 1 ? (q.label ?? String(q.number)) : kindName(s.kind, paper.exam)}
+                  name={paper.exam === "ucas-b" ? (q.number === 46 ? "摘要 · 120–150 词" : "议论文 · 至少 200 词") : qs.length > 1 ? (q.label ?? String(q.number)) : kindName(s.kind, paper.exam)}
                   kind={s.kind}
                   value={texts[q.id] ?? ""}
                   submitted={submitted}
@@ -549,7 +553,7 @@ function WritePanel({
             </div>
           </section>
         ))}
-        <p className="text-[13px] text-[var(--ink-500)]">{submitted ? "已交卷，可以对照参考答案。" : "自动保存。交卷后显示参考答案。"}</p>
+        <p className="text-[13px] text-[var(--ink-500)]">{paper.exam === "ucas-b" ? "整卷交卷后可在交卷单中批改已输入的作文。" : submitted ? "已交卷，可以对照参考答案。" : "自动保存。交卷后显示参考答案。"}</p>
       </div>
     </div>
   );

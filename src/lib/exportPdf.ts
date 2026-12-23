@@ -15,7 +15,7 @@ let L: PdfLib;
 /** 卷子的短名：2024年12月四级第2套 / 2019年考研英语一 */
 export function shortTitle(paper: Pick<Paper, "exam" | "year" | "month" | "set" | "sample" | "title">) {
   const exam = EXAMS.find((e) => e.id === paper.exam);
-  if (!exam) return paper.title;
+  if (!exam || paper.exam === "ucas-b") return paper.title;
   if (paper.exam === "cet4" || paper.exam === "cet6") return `${paper.year}年${paper.month ? `${paper.month}月` : ""}${exam.short}${paper.set ? `第${paper.set}套` : ""}${paper.sample ? "样卷" : ""}`;
   return `${paper.year}年考研${exam.short}`;
 }

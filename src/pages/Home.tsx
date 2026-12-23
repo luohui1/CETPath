@@ -187,7 +187,7 @@ function RecentCard({ items, className }: { items: AttemptItem[] | null; classNa
                   </div>
                   {acc !== null ? (
                     <span className="num text-[20px]">
-                      {acc}
+                      {it.paper.exam === "ucas-b" && <span className="text-xs">客观题正确率 </span>}{acc}
                       <span className="text-[13px]">%</span>
                     </span>
                   ) : (

@@ -196,12 +196,12 @@ export function Layout() {
       title: "做题",
       items: [
         { to: "/", label: "首页", icon: "house", end: true },
-        { to: "/papers", label: "真题训练", short: "真题", icon: "paper" },
+        { to: "/papers", label: targetExam === "ucas-b" ? "期末考试" : "真题训练", short: targetExam === "ucas-b" ? "期末" : "真题", icon: "paper" },
         { to: "/practice", label: "专项训练", short: "专项", icon: "target" },
         ...(targetMeta.hasListening
           ? [{ to: "/listening", label: "听力精练", short: "精听", icon: "headphones", match: ["/listening", "/studio"] } as NavItem]
           : []),
-        { to: "/speaking", label: "口语训练", short: "口语", icon: "mic", match: ["/speaking"] },
+        ...(targetExam === "ucas-b" ? [] : [{ to: "/speaking", label: "口语训练", short: "口语", icon: "mic", match: ["/speaking"] } as NavItem]),
         ...(ARTICLES_ON ? [{ to: "/articles", label: "外刊阅读", short: "外刊", icon: "book" } as NavItem] : []),
       ],
     },

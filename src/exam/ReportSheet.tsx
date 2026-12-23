@@ -1,3 +1,4 @@
+import { FinalResult } from "./FinalResult";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { ArrowCounterClockwise, Lightbulb, Sparkle } from "@phosphor-icons/react";
@@ -106,7 +107,9 @@ export function ReportSheet({
         </span>
       </div>
 
-      {/* 大数字 + 章 */}
+      {paper.exam === "ucas-b" && !scope && mode !== "retry" ? (
+        <FinalResult key={attempt.startedAt} paper={paper} attempt={attempt} />
+      ) : (
       <div className="mt-4 flex items-center gap-5">
         {p !== null ? (
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -134,8 +137,10 @@ export function ReportSheet({
         )}
       </div>
 
+      )}
+
       {/* 各部分：正确率、用时（旧记录没有用时就不显示这一列）、细条；写作翻译只说写了多少 */}
-      {report.sections.length > 1 && (
+      {paper.exam !== "ucas-b" && report.sections.length > 1 && (
         <div className="rule mt-5 pt-3">
           {report.sections.map((s) => (
             <div key={s.id} className={cn("grid min-h-10 items-center gap-3 text-[14px]", showTime ? "grid-cols-[minmax(0,1fr)_4em_3.2em_8.5em_minmax(0,5em)]" : "grid-cols-[minmax(0,1fr)_4em_3.2em_minmax(0,6em)]")}>

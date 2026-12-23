@@ -164,7 +164,8 @@ export function TargetExamModal({
         <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-[var(--ink-700)] select-none">
           <input
             type="checkbox"
-            checked={syncBook}
+            disabled={picked === "ucas-b"}
+            checked={picked !== "ucas-b" && syncBook}
             onChange={(e) => setSyncBook(e.target.checked)}
             className="size-3.5 accent-[var(--blue)]"
           />

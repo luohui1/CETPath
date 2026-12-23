@@ -1,3 +1,4 @@
+import { pageJoins, ReadingProvider, paragraphBoxes, type Paragraph } from "./BilingualReader";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { choiceStems, marksSummary, paperQuestionsIndex, paperText, progressSummary, reviewSummary, useAgentEnabled } from "@/lib/agent";
 import { goBack } from "@/lib/nav";
@@ -621,6 +622,27 @@ export function ExamRoom({
   const [winWidth, setWinWidth] = useState(innerWidth);
   const [winHeight, setWinHeight] = useState(innerHeight);
   const [search] = useSearchParams();
+  const canRead = submitted || mode === "free" || practice;
+  const [reading, setReading] = useState(() => canRead && search.has("reading"));
+  const [paragraphs, setParagraphs] = useState<Paragraph[][]>();
+  const [readingError, setReadingError] = useState(false);
+  const requestedPage = useRef(Number(search.get("reading")));
+  useEffect(() => {
+    if (!reading || !canRead || !pages || paragraphs) return;
+    if (paper.exam !== "ucas-b") {
+      setParagraphs(pages.map(paragraphBoxes));
+      return;
+    }
+    const ac = new AbortController();
+    fetch(`/papers/pdf/${paper.id}.paragraphs.json`, { signal: ac.signal })
+      .then(r => r.json()).then(setParagraphs).catch(() => {
+        if (!ac.signal.aborted) {
+          setReadingError(true);
+          setReading(false);
+        }
+      });
+    return () => ac.abort();
+  }, [paper.id, paper.exam, reading, canRead, pages, paragraphs]);
   // 缩略图栏：平板竖屏、窄屏默认收起
   // 缩略图栏默认收起，把宽度留给卷面；工具栏按钮或 T 键打开
   const [rail, setRail] = useState(false);
@@ -840,7 +862,8 @@ export function ExamRoom({
   // 缩略图侧栏：宽屏停靠在左边，把卷面挤窄；窄屏盖在卷面上
   const railDocked = winWidth >= 1100;
   const railParts = !scope && !retry && paper.sections.length > 1;
-  const canvasWidth = Math.max(winWidth, MIN_WIDTH) - dockSpace - (rail && railDocked ? railWidth(railParts) + 6 : 0) - 16;
+  const phoneReading = reading && winWidth < MIN_WIDTH && !sideDock;
+  const canvasWidth = (phoneReading ? winWidth : Math.max(winWidth, MIN_WIDTH)) - dockSpace - (rail && railDocked ? railWidth(railParts) + 6 : 0) - 16;
   // 卷面那一栏窄（平板、开着侧栏）时页边距收窄，卷面大一些好写字
   const tightPad = canvasWidth < 900;
   const pagePad = tightPad ? 32 : 96;
@@ -850,7 +873,7 @@ export function ExamRoom({
   const slim = narrow || compact; // 并成一行时也省
   const pageWidth = pages?.[0]?.width ?? 595;
   // 100% = 卷面宽 860，放不下就是画布可用宽度；放大超过画布就左右滚动
-  const single = Math.min(PAGE_WIDTH, Math.max(avail, 480)) * zoom;
+  const single = Math.min(PAGE_WIDTH, Math.max(avail, phoneReading ? 240 : 480)) * zoom;
   // 双页视图：整套卷，收起右侧栏后两页并排每页还有 340 宽（平板竖屏也放得下）时可选；
   // 右侧栏开着放不下就先单页，打开双页时顺手收起右侧栏
   const twoUpMin = (w: number) => (w - 20) / 2 >= 340;
@@ -869,14 +892,24 @@ export function ExamRoom({
   const pageScale = (n: number) => scaleOf(scale, n);
   const scaleOfRef = useRef(scaleOf);
   scaleOfRef.current = scaleOf;
+  const readingPages = reading && canRead ? paragraphs : undefined;
+  const joins = useMemo(() => pageJoins(readingPages, firstPage, lastPage), [readingPages, firstPage, lastPage]);
   const clips = useMemo(() => {
     const map = new Map<number, { top: number; bottom: number | null }>();
     if (range) {
       map.set(firstPage, { top: range.top, bottom: firstPage === lastPage ? range.bottom : null });
       if (lastPage !== firstPage) map.set(lastPage, { top: 0, bottom: range.bottom });
     }
+    if (readingPages && !twoUp) {
+      for (const n of joins) {
+        const before = readingPages[n - 1].at(-1)!;
+        const after = readingPages[n][0];
+        map.set(n, { top: map.get(n)?.top ?? 0, bottom: Math.max(...before.map(w => w[4])) + 3 });
+        map.set(n + 1, { top: Math.max(0, Math.min(...after.map(w => w[2])) - 1), bottom: map.get(n + 1)?.bottom ?? null });
+      }
+    }
     return map;
-  }, [range, firstPage, lastPage]);
+  }, [range, firstPage, lastPage, joins, readingPages, twoUp]);
 
   // 笔记是整套卷共用的；专项训练只列出截取范围里的
   const marks = useMemo(() => {
@@ -963,12 +996,20 @@ export function ExamRoom({
     (page: number, y: number) => {
       const el = document.getElementById(`pdf-page-${page}`);
       if (!el || !stage) return Infinity;
-      return el.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop + y * pageScale(page);
+      const band = Array.from(el.querySelectorAll<HTMLElement>("[data-band]")).find(b => y < Number(b.dataset.end));
+      return (band ?? el).getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop
+        + (y - Number(band?.dataset.band ?? 0)) * pageScale(page);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stage, scale, twoUp, pages],
+    [stage, scale, twoUp, pages, reading, paragraphs],
   );
   const ready = !!(doc && pages && stage);
+  useLayoutEffect(() => {
+    if (!ready || (reading && !paragraphs) || !requestedPage.current) return;
+    const page = Math.max(firstPage, Math.min(lastPage, requestedPage.current));
+    requestedPage.current = 0;
+    stage.scrollTop = topOf(page, clips.get(page)?.top ?? 0) - 12;
+  }, [ready, stage, reading, paragraphs, topOf, clips, firstPage, lastPage]);
 
   // 矮屏并成一行的工具栏：卷面往下滚收起，往上滚、回到顶上或点顶上的小把手露出来
   const [barHidden, setBarHidden] = useState(false);
@@ -1060,9 +1101,16 @@ export function ExamRoom({
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(update);
     };
+    const observer = new ResizeObserver(() => {
+      for (const t of pageTops) t.top = topOf(t.n, clips.get(t.n)?.top ?? 0);
+      partAnchors.forEach((a, i) => { partTops[i].top = topOf(a.page, a.y); });
+      onScroll();
+    });
+    if (reading && contentRef.current) observer.observe(contentRef.current);
     update();
     stage.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      observer.disconnect();
       cancelAnimationFrame(raf);
       stage.removeEventListener("scroll", onScroll);
     };
@@ -1382,7 +1430,10 @@ export function ExamRoom({
         const r = el?.getBoundingClientRect();
         if (!el || !r || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
         const data = pages[n - 1];
-        const k = wordAt(data.w, (cx - r.left) / pageScale(n), (cy - r.top) / pageScale(n));
+        const band = top.closest<HTMLElement>("[data-band]");
+        if (!band) continue;
+        const y = (cy - band.getBoundingClientRect().top) / pageScale(n) + Number(band.dataset.band);
+        const k = wordAt(data.w, (cx - r.left) / pageScale(n), y);
         if (k < 0) break;
         gesture.touchLookupAt = Date.now();
         setOpenQ(null);
@@ -1413,7 +1464,10 @@ export function ExamRoom({
         const r = document.getElementById(`pdf-page-${n}`)?.getBoundingClientRect();
         if (!r || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
         const data = pages[n - 1];
-        const k = wordAt(data.w, (cx - r.left) / pageScale(n), (cy - r.top) / pageScale(n));
+        const band = top.closest<HTMLElement>("[data-band]");
+        if (!band) continue;
+        const y = (cy - band.getBoundingClientRect().top) / pageScale(n) + Number(band.dataset.band);
+        const k = wordAt(data.w, (cx - r.left) / pageScale(n), y);
         const sid = k >= 0 ? data.w[k][5] : -1;
         if (sid < 0 || !data.s[sid]) return false;
         const { sentence, extra } = resolvePaperSentence(pages, n, sid);
@@ -1498,7 +1552,7 @@ export function ExamRoom({
       const { down, btn } = held;
       if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < PEN_TAP_PX) return;
       held = null;
-      const surface = btn.closest("[id^=pdf-page-]")?.querySelector<HTMLElement>("[data-ink-surface]");
+      const surface = btn.closest("[data-band]")?.querySelector<HTMLElement>("[data-ink-surface]");
       if (!surface) return;
       surface.dispatchEvent(new PointerEvent("pointerdown", down));
       try {
@@ -2206,7 +2260,7 @@ export function ExamRoom({
   const rightCount = choice.filter((q) => answers[q.id] === q.answer).length;
   const progress = choice.length
     ? submitted
-      ? `得分 ${attempt?.score ?? 0}/${attempt?.total ?? choice.length}`
+      ? `${paper.exam === "ucas-b" ? "答对" : "得分"} ${attempt?.score ?? 0}/${attempt?.total ?? choice.length}`
       : practice
         ? `答对 ${rightCount} / 已答 ${answered}`
         : `已答 ${answered}/${choice.length}`
@@ -2268,9 +2322,19 @@ export function ExamRoom({
       </Link>
     </Tip>
   );
+  const openReading = () => {
+    requestedPage.current = scrollStore.get().page;
+    setReadingError(false);
+    setReading(!reading);
+    setTransMode(false);
+    setTSent(null);
+    setTool("select");
+  };
   const headActions = (
     <>
-      {pages && (
+      {readingError && <span role="alert">段落加载失败</span>}
+      {canRead && !compact && <Button size="sm" variant={reading ? "primary" : "secondary"} aria-pressed={reading} onClick={openReading}>{reading ? "隐藏译文" : "双语精读"}</Button>}
+      {pages && !reading && (
         <Tip label={transMode ? "退出译句" : "译句：打开后点卷面上的一句，看这一句的译文"}>
           <Button
             size="sm"
@@ -2431,7 +2495,7 @@ export function ExamRoom({
       onView={(v) => (v === "temp" ? setTempOn(true) : openTab(v))}
       onClose={() => setPanel(null)}
       temp={barInDock && barContent ? { label: barLabel(barContent), body: barEl(true) } : null}
-      showWrite={writeSeen}
+      showWrite={writeSeen || paper.exam === "ucas-b"}
       listenSlot={setListenSlot}
       snap={snap}
       onSnap={(f) => (f === null ? setPanel(null) : setSnap(f))}
@@ -2445,7 +2509,7 @@ export function ExamRoom({
       onReport={() => setReport((r) => ({ ...r, open: true }))}
       onExplain={explainFirst}
       onWriteFocus={(q) => timeStart(q.id)}
-      onGradeWrite={aiOn && !(mode === "exam" && !submitted) ? gradeWrite : undefined}
+      onGradeWrite={paper.exam !== "ucas-b" && aiOn && !(mode === "exam" && !submitted) ? gradeWrite : undefined}
       attempt={attempt}
       answers={answers}
       texts={texts}
@@ -2691,6 +2755,7 @@ export function ExamRoom({
           >
             {(close: () => void) => (
               <div className="py-0.5">
+                {canRead && compact && moreItem(reading ? "隐藏译文" : "双语精读", () => (close(), openReading()))}
                 {moreItem("本卷笔记", () => (close(), togglePanel("notes")), marks.length ? <span className="num">{marks.length}</span> : undefined)}
                 {!submitted && moreItem("重开这套卷子", () => (close(), setConfirm("redo")))}
                 {moreItem("本卷生词", () => (close(), togglePanel("vocab")), vocabCount ? <span className="num">{vocabCount}</span> : undefined)}
@@ -2740,7 +2805,7 @@ export function ExamRoom({
   return (
     <ExplainContext.Provider value={explainActions}>
     <WordTextProvider onWord={showWord} marks={settings.showVocabMarks}>
-      <div className="gr-wb gr-dense h-dvh min-w-[760px]">
+      <div className={cn("gr-wb gr-dense h-dvh", !phoneReading && "min-w-[760px]")}>
         {/* 顶栏（矮屏横屏时并进工具栏那一行） */}
         {!compact && (
         <header className="gr-wb-panel no-print relative h-12 shrink-0 flex-row items-center gap-2 overflow-visible px-2">
@@ -2844,9 +2909,14 @@ export function ExamRoom({
                   className={cn(twoUp ? "grid w-max min-w-full grid-cols-[repeat(2,max-content)] justify-center gap-5" : "space-y-5", tightPad ? "px-4 py-5" : "px-12 py-8", compact && "pt-[68px]")}
                   onClick={(e) => e.target === e.currentTarget && closeBar()}
                 >
+                  <ReadingProvider pages={readingPages} joins={joins} paper={paper}>
                   {pages.slice(firstPage - 1, lastPage).map((p, k) => (
                     <ExamPage
                       key={firstPage + k}
+                      joinPrev={!twoUp && joins.has(firstPage + k - 1)}
+                      joinNext={!twoUp && joins.has(firstPage + k)}
+                      paperId={paper.id}
+                      reading={reading && canRead ? paragraphs?.[firstPage - 1 + k] : undefined}
                       doc={doc}
                       index={firstPage - 1 + k}
                       clip={clips.get(firstPage + k)}
@@ -2915,6 +2985,7 @@ export function ExamRoom({
                       onWrite={onWrite}
                     />
                   ))}
+                  </ReadingProvider>
                   <p className={cn("pt-1 text-center text-[11px] text-subtle", twoUp && "col-span-2 w-0 min-w-full")}>{paper.note}</p>
                 </div>
               )}
@@ -3001,7 +3072,7 @@ export function ExamRoom({
           {(
             [
               choice.length ? ["已答", `${answered}`, `/${choice.length}`] : ["已写", `${writes - writesLeft}`, `/${writes}`],
-              choice.length ? ["未答", `${unanswered}`, "题"] : ["没写", `${writesLeft}`, "篇"],
+              paper.exam === "ucas-b" && writes ? ["写作已填", String(writes - writesLeft), `/${writes} 篇`] : choice.length ? ["未答", `${unanswered}`, "题"] : ["没写", `${writesLeft}`, "篇"],
               ["用时", formatDuration(elapsed), ""],
             ] as const
           ).map(([label, value, unit], i) => (

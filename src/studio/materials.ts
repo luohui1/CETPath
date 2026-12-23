@@ -254,7 +254,7 @@ export function useListeningCatalog(targetExam: ExamId) {
       .map((p) => ({
         id: p.id,
         title: p.title,
-        groupLabel: `${p.year} 年`,
+        groupLabel: p.exam === "ucas-b" ? "期末考试" : `${p.year} 年`,
         subLabel: p.month ? `${p.month}月${p.set ? ` 第${p.set}套` : ""}` : undefined,
         segments: [],
         paper: p,

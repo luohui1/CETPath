@@ -1,3 +1,4 @@
+import { cuts, InlineParagraph, type Paragraph } from "./BilingualReader";
 import { memo, useEffect, useMemo, useRef, type MouseEvent } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { BookmarkSimple, Check, Pause, PencilLine, Play, Sparkle, Timer, X } from "@phosphor-icons/react";
@@ -41,6 +42,10 @@ export interface Timing {
 }
 
 export interface ExamPageProps {
+  joinNext: boolean;
+  joinPrev: boolean;
+  reading?: Paragraph[];
+  paperId: string;
   doc: PDFDocumentProxy;
   index: number;
   /** 专项训练只显示页面的一段：top 到 bottom（PDF 点），bottom 为 null 表示到页底 */
@@ -452,9 +457,11 @@ export function wordNth(data: PdfWordsPage, k: number) {
 
 /** 卷面上一个词的屏幕位置（量这一页的位置算出来，卷面上没有逐词的元素） */
 export function wordRect(page: number, data: PdfWordsPage, k: number, scale: number) {
-  const r = document.getElementById(`pdf-page-${page}`)?.getBoundingClientRect();
+  const el = document.getElementById(`pdf-page-${page}`);
   const [, x0, y0, x1, y1] = data.w[k];
-  return new DOMRect((r?.left ?? 0) + x0 * scale, (r?.top ?? 0) + y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale);
+  const band = Array.from(el?.querySelectorAll<HTMLElement>("[data-band]") ?? []).find(b => y0 < Number(b.dataset.end));
+  const r = (band ?? el)?.getBoundingClientRect();
+  return new DOMRect((r?.left ?? 0) + x0 * scale, (r?.top ?? 0) + (y0 - Number(band?.dataset.band ?? 0)) * scale, (x1 - x0) * scale, (y1 - y0) * scale);
 }
 
 /**
@@ -613,6 +620,9 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
   const { doc, index, scale, data, items, root } = p;
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const top = p.clip?.top ?? 0;
+  const bottom = p.clip?.bottom ?? data.height;
+  const sections = useMemo(() => cuts(p.reading ?? [], top, bottom), [p.reading, top, bottom]);
   // 要画的缩放：缩放时先把旧画面拉伸着用，停下来 0.15 秒后再按新大小重画（画布池排队）
   const want = useRef(scale);
   useEffect(() => {
@@ -642,6 +652,7 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
     shade.className = "absolute inset-0 size-full";
     shade.onerror = () => shade.remove();
     const showShade = (url: string) => {
+      if (sections.length) return;
       shade.src = url;
       if (!shade.isConnected) h.prepend(shade);
     };
@@ -649,6 +660,8 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
     if (first) showShade(first);
     const off = onThumb(key, showShade);
 
+    // 每页仍只让 PDF.js 渲染一次，按段落边界裁出等宽的画布。
+    const slices = Array.from(el.querySelectorAll<HTMLCanvasElement>("canvas[data-slice]"));
     const slot: PageSlot = {
       el,
       root,
@@ -658,6 +671,7 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
       cancel: () => task?.cancel(),
       release: () => {
         task?.cancel();
+        for (const slice of slices) slice.width = slice.height = 0;
         if (canvas) {
           // Safari 不会马上回收画布内存，清成 0×0 再拿掉
           canvas.width = canvas.height = 0;
@@ -699,6 +713,20 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
           c.width = c.height = 0;
           return;
         }
+        if (slices.length) {
+          saveThumb(key, c);
+          for (const slice of slices) {
+            const y = Math.round(Number(slice.dataset.slice) * c.height / data.height);
+            const end = Math.round(Number(slice.dataset.end) * c.height / data.height);
+            slice.width = c.width;
+            slice.height = Math.max(1, end - y);
+            slice.getContext("2d")!.drawImage(c, 0, -y);
+          }
+          c.width = c.height = 0;
+          drawn = s;
+          slot.live = true;
+          return;
+        }
         if (canvas) {
           canvas.replaceWith(c);
           canvas.width = canvas.height = 0;
@@ -715,15 +743,10 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
       remove();
       shade.remove();
     };
-  }, [doc, index, root]);
+  }, [doc, index, root, sections, data.height]);
 
   const width = data.width * scale;
   const height = data.height * scale;
-  const top = p.clip?.top ?? 0;
-  const bottom = p.clip?.bottom ?? data.height;
-  // 截掉的部分不占位置，也不显示、不响应点击
-  const band = p.clip ? ([top, bottom] as [number, number]) : null;
-  const clipPath = band ? `inset(${top * scale}px 0 ${(data.height - bottom) * scale}px 0)` : undefined;
   const timeOf = (q: Question) => {
     const sec = p.times?.[q.id];
     return sec && sec >= 1 ? { sec, over: sec > (p.limits[q.id] ?? Infinity) } : null;
@@ -758,19 +781,24 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
     onToggle: () => p.onOpenQ(p.openQ === id ? null : id),
   });
 
-  return (
-    <div className="relative mx-auto rounded-[4px] bg-white shadow-[0_0_0_1px_var(--line),0_1px_2px_rgba(15,39,67,0.06)]" style={{ width, height: (bottom - top) * scale }}>
-      <div id={`pdf-page-${index + 1}`} ref={box} className="absolute left-0" style={{ top: -top * scale, width, height }}>
+  function renderBand(start: number, end: number) {
+    const band: [number, number] | null = sections.length || p.clip ? [start, end] : null;
+    const clipPath = band ? `inset(${start * scale}px 0 ${(data.height - end) * scale}px 0)` : undefined;
+    const inside = (rect: Box) => (rect[1] + rect[3]) / 2 >= start && (rect[1] + rect[3]) / 2 < end;
+    return (
+    <div data-band={start} data-end={end} className="relative" style={{ height: (end - start) * scale }}>
+      {sections.length > 0 && <canvas data-slice={start} data-end={end} className="absolute inset-0 size-full" />}
+      <div className="pointer-events-none absolute left-0 [&>:not(.pointer-events-none)]:pointer-events-auto" style={{ top: -start * scale, width, height }}>
         <div className="absolute inset-0" style={{ clipPath }}>
           {/* 还没画的页：空白纸面上一个页码 */}
-          <span className="num pointer-events-none absolute inset-x-0 top-[38%] text-center text-[32px] text-[var(--ink-300)]" aria-hidden>
+          {!sections.length && <><span className="num pointer-events-none absolute inset-x-0 top-[38%] text-center text-[32px] text-[var(--ink-300)]" aria-hidden>
             {index + 1}
           </span>
-          <div ref={host} className="absolute inset-0" />
+          <div ref={host} className="absolute inset-0" /></>}
           <WordLayer page={index + 1} data={data} scale={scale} marks={p.marks} hits={p.hits} hitCur={p.hitCur} active={p.activeWord} actives={p.activeWords} sentence={p.sentence} longs={p.longs} onWord={p.onWord} />
         </div>
 
-        {items.segments.map((g) => {
+        {items.segments.filter(g => !sections.length || inside(g.anchor!.box)).map((g) => {
           const [x0, y0, , y1] = g.anchor!.box;
           const playing = p.playingSeg === g.audioSegment;
           return (
@@ -794,24 +822,24 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
         })}
 
         {p.timeable &&
-          items.sets.map((t) => {
+          items.sets.filter(t => !sections.length || inside(t.box)).map((t) => {
             const on = p.timing?.set === true && p.timing.id === t.id;
             if (!on && t.ids.every((id) => p.answers[id])) return null;
             return <SetStart key={t.id} set={t} data={data} scale={scale} on={on} running={on && p.timing!.running} onStart={() => p.onStartSet(t.id)} />;
           })}
-        {items.writes.map((q) => (
+        {items.writes.filter(q => !sections.length || inside(q.box!)).map((q) => (
           <WriteMarker key={q.id} q={q} scale={scale} written={!!p.texts[q.id]?.trim()} time={timeOf(q)} onWrite={() => p.onWrite(q)} />
         ))}
-        {items.questions.map((q) => {
+        {items.questions.filter(q => !sections.length || inside(q.box!)).map((q) => {
           const { key, ...m } = marker(q, q.id);
           return <QuestionMarker key={key} {...m} />;
         })}
-        {items.blanks.map((q) => {
+        {items.blanks.filter(q => !sections.length || inside(q.blank!.box)).map((q) => {
           const { key, ...m } = marker(q, `${q.id}@blank`);
           return <BlankMarker key={key} {...m} />;
         })}
 
-        {stripQ && stripBox && (
+        {stripQ && stripBox && (!sections.length || inside(stripBox)) && (
           <ChoiceStrip
             key={p.openQ}
             q={stripQ}
@@ -838,8 +866,30 @@ export const ExamPage = memo(function ExamPage(p: ExamPageProps) {
         )}
 
         <InkLayer page={index + 1} data={data} scale={scale} marks={p.notes} ink={p.ink} band={band} />
-        {p.transLine && <InlineTrans t={p.transLine} data={data} scale={scale} />}
+        {!sections.length && p.transLine && <InlineTrans t={p.transLine} data={data} scale={scale} />}
       </div>
+    </div>
+    );
+  }
+
+  return (
+    <div id={`pdf-page-${index + 1}`} ref={box}
+      style={{
+        width, marginBottom: p.joinNext ? 0 : undefined,
+        ...(p.joinNext || p.joinPrev ? {
+          borderRadius: 0,
+          boxShadow: "1px 0 var(--line), -1px 0 var(--line)",
+        } : {}),
+      }}
+      className="relative mx-auto rounded-[4px] bg-white shadow-[0_0_0_1px_var(--line),0_1px_2px_rgba(15,39,67,0.06)]">
+      {sections.length > 0 && <div hidden ref={host} />}
+      {sections.map(({ y, words }, i) => {
+        const start = sections[i - 1]?.y ?? top;
+        return <InlineParagraph key={y} paper={p.paperId} words={words} scale={scale} start={start}>
+          {renderBand(start, y)}
+        </InlineParagraph>;
+      })}
+      {renderBand(sections.at(-1)?.y ?? top, bottom)}
     </div>
   );
 });

@@ -1,3 +1,4 @@
+import { finalExamEnabled } from "./finalExam";
 import type { ExamId } from "./papers";
 import { setSettings, type Settings } from "./settings";
 
@@ -57,6 +58,11 @@ export const TARGET_EXAMS: TargetExamMeta[] = [
     bookId: "ky",
     hasListening: false,
   },
+  ...(finalExamEnabled ? [{
+    id: "ucas-b" as const, name: "期末考试", short: "期末考试", badge: "英语 B",
+    desc: "国科大博士学位英语 · 150 分钟 · 客观题 70 分 · AI 写作批改 30 分",
+    bookId: "", hasListening: true,
+  }] : []),
 ];
 
 export const TARGET_EXAM_MAP: Record<string, TargetExamMeta> = Object.fromEntries(
@@ -72,6 +78,7 @@ export function normalizeTargetExam(raw?: string | null): ExamId {
 export function inferExamFromName(examName?: string | null): ExamId | null {
   const s = (examName ?? "").trim();
   if (!s) return null;
+  if (finalExamEnabled && s === "期末考试") return "ucas-b";
   if (/六级|cet-?6/i.test(s)) return "cet6";
   if (/四级|cet-?4/i.test(s)) return "cet4";
   if (/G类|培训类|ielts-?gt/i.test(s)) return "ielts-gt";
@@ -108,7 +115,7 @@ export async function applyTargetExam(
   if (opts?.examDate !== undefined) {
     patch.examDate = opts.examDate;
   }
-  if (opts?.syncBook !== false) {
+  if (meta.bookId && opts?.syncBook !== false) {
     patch.activeBook = meta.bookId;
   }
   await setSettings(patch);

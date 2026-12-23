@@ -31,6 +31,7 @@ import { sentenceKey } from "@/lib/trans";
 import { cn } from "@/lib/utils";
 import {
   AgentPanel,
+  ThinkingToggle,
   chatTitle,
   forgetThread,
   type AgentThread,
@@ -171,7 +172,7 @@ const day = (t: number) => {
 const shortTitle = (p: PaperIndexItem) =>
   [
     EXAMS.find((e) => e.id === p.exam)?.short ?? p.exam,
-    p.month ? `${p.year}.${p.month}` : `${p.year}`,
+    p.exam === "ucas-b" ? "英语 B" : p.month ? `${p.year}.${p.month}` : `${p.year}`,
     p.set ? `第${p.set}套` : p.label,
   ]
     .filter(Boolean)
@@ -725,8 +726,9 @@ export function AskPage() {
                   aria-label="输入研习内容"
                 />
 
-                <div className="mt-2 flex items-center justify-between gap-2 pt-1">
-                  <span className="text-[12px] text-[var(--ink-500)]">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <ThinkingToggle />
+                  <span className="hidden flex-1 text-[12px] lg:inline text-[var(--ink-500)]">
                     {mode === "writing"
                       ? draftWords > 0
                         ? `已输入 ${draftWords} 词 · 对照真题标准逐句红笔修改`

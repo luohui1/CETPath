@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { mockEntries } from "@/lib/finalExam";
 import { Link } from "react-router";
 import { FileText } from "@phosphor-icons/react";
 import type { AttemptRow } from "@/lib/db";
@@ -108,6 +109,34 @@ export function PapersPage() {
   const curYear = useCurrentYear(years.map((y) => y.year));
   const countdown = settings.examDate ? daysUntil(settings.examDate) : null;
   const examName = EXAMS.find((e) => e.id === exam)?.name ?? targetMeta.name;
+
+  if (exam === "ucas-b") {
+    return <div>
+      <PageHeader title="期末考试" desc="客观题 70 分 · 摘要 10 分 · 议论文 20 分。交卷后在交卷单中批改写作。" />
+      <section className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--line)] p-4">
+        <Link className="font-semibold text-[var(--blue)] hover:underline" to="/paper/ucas-b-1ce9c5f1">
+          期末考试 · 国科大博士学位英语 B
+        </Link>
+        <span className="text-sm text-[var(--ink-500)]">150 分钟 · 45 道客观题 · 2 篇写作</span>
+        <div className="ml-auto flex flex-wrap gap-3 text-sm">
+          <Link className="font-medium text-[var(--blue)]" to="/paper/ucas-b-1ce9c5f1?reading=4">双语精读</Link>
+          <a href="/papers/ucas-b-1ce9c5f1/choices.pdf" target="_blank" rel="noreferrer">机读答题卡</a>
+          <a href="/papers/ucas-b-1ce9c5f1/written.pdf" target="_blank" rel="noreferrer">主观答题卡</a>
+          <a href="/papers/ucas-b-1ce9c5f1/key.pdf" target="_blank" rel="noreferrer">答案与听力原文</a>
+        </div>
+      </section>
+      <h2 className="mb-3 text-lg font-semibold">原创分级模拟卷</h2>
+      {mockEntries.map(({ id, title }) => (
+        <section key={id} className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--line)] p-4">
+          <Link className="font-semibold text-[var(--blue)] hover:underline" to={`/paper/${id}`}>{title}</Link>
+          <span className="text-sm text-[var(--ink-500)]">150 分钟 · 含听力 · 两篇写作</span>
+          <Link className="ml-auto text-sm font-medium text-[var(--blue)]" to={`/paper/${id}?reading=3`}>双语精读</Link>
+          <a className="text-sm text-[var(--blue)] hover:underline" href={`/papers/${id}-key.pdf`} target="_blank" rel="noreferrer">答案、听力原文与范文</a>
+        </section>
+      ))}
+      <a className="text-sm text-[var(--blue)] hover:underline" href="/papers/ucas-mock-sheet.pdf" target="_blank" rel="noreferrer">打印通用答题纸</a>
+    </div>;
+  }
 
   return (
     <div>

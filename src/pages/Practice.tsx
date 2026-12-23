@@ -30,7 +30,7 @@ interface Row {
 }
 
 const statusOf = (a?: AttemptRow): Exclude<Status, "all"> => (!a ? "new" : a.submittedAt ? "done" : "doing");
-const sittingName = (p: PaperIndexItem) => (p.month ? `${p.year}年${p.month}月${p.set ? ` 第${p.set}套` : ""}` : `${p.year}`);
+const sittingName = (p: PaperIndexItem) => (p.exam === "ucas-b" ? p.title : p.month ? `${p.year}年${p.month}月${p.set ? ` 第${p.set}套` : ""}` : `${p.year}`);
 
 /** 一行的状态：没练、做到哪（答题卡小泡）、交卷后的得分 */
 function Status({ row }: { row: Row }) {
@@ -199,7 +199,7 @@ export function PracticePage() {
                   {years.map(({ year, halves }) => (
                     <section key={year} id={`y${year}`} className="grid scroll-mt-6 grid-cols-[36px_minmax(0,1fr)]">
                       <StickyTab vertical className="sticky top-6 mt-3 self-start">
-                        <span className="num text-[16px] tracking-[0.04em]">{year}</span>
+                        <span className="num text-[16px] tracking-[0.04em]">{exam === "ucas-b" ? "期末" : year}</span>
                       </StickyTab>
                       <div className="space-y-4 rounded-[14px] rounded-tl-[4px] bg-[var(--paper-200)]/60 p-4 shadow-[inset_0_1px_2px_rgba(28,35,48,0.06)]">
                         {halves.map(({ half, rows }) => (
@@ -215,10 +215,10 @@ export function PracticePage() {
                                     to={startPath(row)}
                                     className="group flex min-h-[52px] items-center gap-4 rounded-[8px] px-3 py-2 transition-colors duration-[var(--dur-fast)] hover:bg-[var(--paper-50)]"
                                   >
-                                    <PaperThumb id={paper.id} width={24} />
+                                    {exam !== "ucas-b" && <PaperThumb id={paper.id} width={24} />}
                                     <div className="min-w-0 flex-1">
                                       <div className="truncate text-[14px] font-semibold">{sittingName(paper)}</div>
-                                      <div className="mt-0.5 truncate text-[13px] text-[var(--ink-500)]">{[section.part, section.subtitle, `${section.questionCount} 题`, kind === "listening" && paper.hasAudio && "含录音"].filter(Boolean).join(" · ")}</div>
+                                      <div className="mt-0.5 truncate text-[13px] text-[var(--ink-500)]">{[section.part, section.subtitle, exam === "ucas-b" && section.title, `${section.questionCount} 题`, kind === "listening" && paper.hasAudio && "含录音"].filter(Boolean).join(" · ")}</div>
                                     </div>
                                     <div className="flex flex-none justify-end">
                                       <Status row={row} />
