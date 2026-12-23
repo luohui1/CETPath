@@ -4,7 +4,13 @@ import { getProfile, learningStats, saveProfile } from "./profile";
 import { kindName, type Paper, type PdfWordsPage } from "@/lib/papers";
 
 /** AI 助教：问题经服务器（server/agent_server.py）转发到管理后台配好的模型；长期记忆存在本机 memory 表，每次提问随请求带上 */
-export type ToolCall = { id: string; name: string; args: string };
+export type ToolCall = {
+  id: string;
+  name: string;
+  args: string;
+  /** 接口在这次工具调用上给的扩展字段（规范之外的字段，例如校验用的签名）：回放时原样发回给同一个接口 */
+  ext?: { from: string; fields: Record<string, unknown> };
+};
 /** 对话里的一条：助手可以带工具调用（calls），工具结果是 role: "tool"（label 是给人看的一行） */
 export type ChatMsg = {
   role: "user" | "assistant" | "tool";
@@ -42,6 +48,8 @@ const trimTurns = (m: ChatMsg[]) =>
             ...(x.calls?.length ? { tool_calls: x.calls } : {}),
           },
     );
+export type AgentScenario = "sentence" | "vocab" | "writing" | "listening" | "speaking" | "drill";
+
 // question：AI 助教页直接提的问题（不针对某一句，sentence 为空）
 export type AgentContext = {
   /** 外刊阅读：这篇文章的来源、难度等 */
@@ -57,6 +65,10 @@ export type AgentContext = {
   paperText?: string;
   marks?: string;
   view?: string; // 学习者此刻在卷面上看哪
+  scenario?: AgentScenario; // 当前具体英语使用场景
+  writingPrompt?: string; // 写作/翻译原题要求
+  writingDraft?: string; // 学习者写的作文/译文/口语稿
+  referenceAnswer?: string; // 官方参考范文/译文
 };
 
 // 激活码：服务器设了激活码时，没激活的设备用不了 Agent（省模型额度）。输一次存在本机，每次请求带上
@@ -440,6 +452,31 @@ export function paperText(
   });
   out = out.trim();
   return out.length > max ? out.slice(0, max) + "\n（后面省略）" : out;
+}
+
+/** 提取结构化题干与选项清单（含第 2、3 套共享听力及完形/选词备选项），确保 Agent 对每道题号与选项 100% 零盲区 */
+export function paperQuestionsIndex(paper: Paper, max = 14000): string {
+  const blocks: string[] = [];
+  for (const s of paper.sections) {
+    const qs = s.groups.flatMap((g) => g.questions);
+    if (!qs.length) continue;
+    const secHead = `【${kindName(s.kind, paper.exam)}${s.subtitle ? ` · ${s.subtitle}` : ""}】`;
+    const lines: string[] = [secHead];
+    for (const g of s.groups) {
+      for (const q of g.questions) {
+        const stem = q.stem ? q.stem.replace(/\s+/g, " ").trim() : "";
+        const opts = q.options?.length
+          ? q.options.map((o) => `${o.key}) ${o.text.replace(/\s+/g, " ").trim()}`).join(" | ")
+          : "";
+        if (!stem && !opts) continue;
+        const head = q.number > 0 ? `第 ${q.number} 题` : (q.label ?? q.id);
+        lines.push(`${head}${stem ? `：${stem}` : ""}${opts ? `  [${opts}]` : ""}`);
+      }
+    }
+    if (lines.length > 1) blocks.push(lines.join("\n"));
+  }
+  const out = blocks.join("\n\n");
+  return out.length > max ? out.slice(0, max) + "\n（其余题目略）" : out;
 }
 
 /** 卷面上题号后面跟着题干的题（选择题）；选词填空、完形的题号在文章空位里，不能拿来断句 */

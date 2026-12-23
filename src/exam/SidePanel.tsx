@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowCounterClockwise, BookBookmark, CaretRight, BookmarkSimple, ChatText, Lightbulb, NotePencil, NoteBlank, Receipt, SpeakerHigh, Trash, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, BookBookmark, CaretRight, BookmarkSimple, ChatText, Lightbulb, NotePencil, NoteBlank, PenNib, Receipt, SpeakerHigh, Trash, X } from "@phosphor-icons/react";
 import * as G from "@/grasso";
 import { db, type AttemptMode, type AttemptRow } from "@/lib/db";
 import { updateAttempt } from "@/lib/attempts";
 import { AgentPanel, type AgentThread } from "./AgentPanel";
-import { phonetic, translationLines } from "@/lib/dict";
+import { coreLines, phonetic } from "@/lib/dict";
 import { SenseLine } from "@/components/WordPopover";
 import { removeFromVocab } from "@/lib/learning";
 import { kindName, type Paper, type Question, type Section } from "@/lib/papers";
@@ -131,7 +131,7 @@ function AnswerSheet({
                 aria-expanded={isOpen(s.id)}
                 className="-mx-1 flex w-[calc(100%+8px)] items-center gap-2 rounded-[8px] px-1 py-1.5 text-left text-[14px] font-semibold text-[var(--ink)] hover:bg-[var(--fill-quiet)]"
               >
-                <CaretRight className={cn("size-3.5 flex-none text-[var(--ink-500)] transition-transform", isOpen(s.id) && "rotate-90")} />
+                <CaretRight className={cn("size-3.5 flex-none text-[var(--ink-500)] transition-transform", isOpen(s.id) && "rotate-90")} weight="bold" />
                 <span className="truncate">
                   {kindName(s.kind, paper.exam)}
                   {twin && s.subtitle && <span className="ml-2 font-normal text-[var(--ink-500)]">{s.subtitle}</span>}
@@ -327,6 +327,7 @@ function PaperVocab({ paper, seen }: { paper: Paper; seen: string[] }) {
   }
   const row = (v: (typeof list)[number]) => {
         const e = entries.get(v.word);
+        const paperSense = v.sources.find((s) => s.paperId === paper.id)?.sense?.trim();
         return (
           <div key={v.word} className="group flex items-start gap-1 rounded-[10px] px-2.5 py-2 hover:bg-[var(--fill-quiet)]">
             <div className="min-w-0 flex-1">
@@ -334,7 +335,14 @@ function PaperVocab({ paper, seen }: { paper: Paper; seen: string[] }) {
                 <span className="serif text-[16px] font-semibold">{e?.w ?? v.word}</span>
                 {e && phonetic(e) && <span className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--ink-500)]">{phonetic(e)}</span>}
               </div>
-              {e && <SenseLine lines={translationLines(e)} className="mt-0.5" />}
+              {paperSense ? (
+                <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[13.5px] text-[var(--ink)]">
+                  <span className="flex-none rounded-[4px] bg-[var(--blue-tint)] px-1 py-px text-[11px] font-semibold text-[var(--blue)]">本句</span>
+                  <span className="min-w-0 truncate">{paperSense}</span>
+                </div>
+              ) : (
+                e && <SenseLine lines={coreLines(e)} className="mt-0.5" />
+              )}
             </div>
             <button type="button" onClick={() => speak(v.word)} className="gr-iconbtn size-8 opacity-0 group-hover:opacity-100 touch-show" aria-label="发音">
               <SpeakerHigh className="size-4" />
@@ -379,6 +387,7 @@ function AnswerBox({
   focus,
   onJump,
   onFocus,
+  onGrade,
 }: {
   q: Question;
   kind: Section["kind"];
@@ -390,6 +399,7 @@ function AnswerBox({
   focus: number;
   onJump: () => void;
   onFocus: () => void;
+  onGrade?: (draft: string) => void;
 }) {
   const [text, setText] = useState(value);
   const [more, setMore] = useState(false);
@@ -446,6 +456,26 @@ function AnswerBox({
         // 随内容长高
         className={cn("gr-input gr-textarea h-auto w-full resize-none font-serif text-[14px] leading-6 [field-sizing:content]", writing ? "min-h-48" : "min-h-20")}
       />
+      {onGrade && (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="text-[12px] text-[var(--ink-500)]">
+            {text.trim().length < 10 ? "写满一句后可呼叫红笔批改" : "对照真题要求逐句批改与升格"}
+          </span>
+          <button
+            type="button"
+            disabled={text.trim().length < 10}
+            onClick={() => {
+              clearTimeout(timer.current);
+              if (text !== value) void save(text);
+              onGrade(text);
+            }}
+            className="inline-flex h-8 flex-none items-center gap-1.5 rounded-full bg-[var(--red-tint)] px-3 text-[12.5px] font-medium text-[var(--red)] ring-1 ring-[var(--danger-soft-line)] transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            <PenNib className="size-3.5" weight="fill" />
+            AI 红笔批改
+          </button>
+        </div>
+      )}
       {submitted && (q.reference || q.explanation || q.explain) && (
         <div className="well mt-2 space-y-2 px-3.5 py-3">
           {q.reference && (
@@ -475,6 +505,7 @@ function WritePanel({
   focus,
   onJump,
   onFocus,
+  onGradeWrite,
 }: {
   paper: Paper;
   attemptKey: string;
@@ -484,6 +515,7 @@ function WritePanel({
   focus: { id: string; n: number } | null;
   onJump: (q: Question) => void;
   onFocus: (q: Question) => void;
+  onGradeWrite?: (q: Question, kind: Section["kind"], draft: string) => void;
 }) {
   const sections = paper.sections.map((s) => ({ s, qs: s.groups.flatMap((g) => g.questions).filter((q) => !q.options?.length) })).filter((x) => x.qs.length);
   const done = sections.reduce((n, x) => n + x.qs.filter((q) => texts[q.id]?.trim()).length, 0);
@@ -511,6 +543,7 @@ function WritePanel({
                   focus={focus?.id === q.id ? focus.n : 0}
                   onJump={() => onJump(q)}
                   onFocus={() => onFocus(q)}
+                  onGrade={onGradeWrite ? (draft) => onGradeWrite(q, s.kind, draft) : undefined}
                 />
               ))}
             </div>
@@ -783,7 +816,9 @@ export function Dock({
   onSubmit,
   onRedo,
   onReport,
+  onExplain,
   onWriteFocus,
+  onGradeWrite,
   mode,
   attemptKey,
   attemptInit,
@@ -822,7 +857,9 @@ export function Dock({
   onSubmit: () => void;
   onRedo: () => void;
   onReport: () => void;
+  onExplain: () => void; // 答题卡上的"看解析"：在卷子下面打开第一道错题的解析
   onWriteFocus: (q: Question) => void;
+  onGradeWrite?: (q: Question, kind: Section["kind"], draft: string) => void;
   mode: AttemptMode;
   attemptKey: string;
   attemptInit?: { mode: "exam" | "free" | "practice" | "retry" }; // 第一次写入时建记录用（带上做题方式）
@@ -962,12 +999,12 @@ export function Dock({
           onJump={onJump}
           onSubmit={onSubmit}
           onRedo={onRedo}
-          onExplain={() => onView("explain")}
+          onExplain={onExplain}
           onReport={onReport}
         />
       )}
       {shown === "explain" && <ExplainPanel paper={paper} answers={answers} elapsed={elapsed} onJump={onJump} />}
-      {shown === "write" && <WritePanel paper={paper} attemptKey={attemptKey} attemptInit={attemptInit} texts={texts} submitted={submitted} focus={focusWrite} onJump={onJump} onFocus={onWriteFocus} />}
+      {shown === "write" && <WritePanel paper={paper} attemptKey={attemptKey} attemptInit={attemptInit} texts={texts} submitted={submitted} focus={focusWrite} onJump={onJump} onFocus={onWriteFocus} onGradeWrite={onGradeWrite} />}
       {shown === "notes" && <NotesPanel marks={marks} history={history} onJumpMark={onJumpMark} onClear={onClearMarks} />}
       {shown === "vocab" && <PaperVocab paper={paper} seen={seenVocab} />}
       {shown === "syntax" && syntax && <SyntaxPanel syntax={syntax} />}

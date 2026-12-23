@@ -4,12 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:lan": "vite --host",
-    "build": "tsc -b && vite build",
+    "dev": "python -I scripts/export_agent_prompts.py && vite",
+    "dev:lan": "python -I scripts/export_agent_prompts.py && vite --host",
+    "build": "python -I scripts/export_agent_prompts.py && tsc -b && vite build",
+    "build:preview": "python -I scripts/export_agent_prompts.py && tsc -b && vite build --mode preview",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "build:dict": "node scripts/build-dict.mjs",
+    "build:context-phrases": "python -I scripts/build_context_phrases.py",
     "build:roots": "python -I scripts/build_roots.py",
     "build:audio": "node scripts/build-audio.mjs",
     "import:sample": "python -I scripts/import_neea_sample.py cet4",
@@ -25,7 +27,8 @@
     "audit:answers": "python -I scripts/answer_audit.py",
     "fetch:word-audio": "python -I scripts/fetch_word_audio.py",
     "thumbs": "python -I scripts/make_thumbs.py",
-    "audit:explain": "python -I scripts/explain_audit.py"
+    "audit:explain": "python -I scripts/explain_audit.py",
+    "build:ielts": "uv run --no-project python scripts/build_ielts.py"
   },
   "dependencies": {
     "@fontsource/source-serif-4": "^5.3.1",

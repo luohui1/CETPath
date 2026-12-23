@@ -3,15 +3,18 @@ import { Link, useNavigate } from "react-router";
 import { ArrowCounterClockwise, CaretDown } from "@phosphor-icons/react";
 import type { MasteryRow } from "@/lib/db";
 import { paperPath, retryPath } from "@/lib/attempts";
-import { kindName, KIND_NAMES, loadPaper, peekPaper, type Paper, type Question, type SectionKind } from "@/lib/papers";
+import { kindName, KIND_NAMES, isIeltsExam, loadPaper, peekPaper, type Paper, type Question, type SectionKind } from "@/lib/papers";
 import { backfillMastery, restoreMistake, retireMistake, useMistakes } from "@/lib/mistakes";
 import { KINDS, usePaperIndex } from "@/lib/insights";
+import { useSettings } from "@/lib/settings";
+import { getTargetMeta, normalizeTargetExam, resolveTargetExam } from "@/lib/targetExam";
 import { cn } from "@/lib/utils";
 import { Button, EmptyState, LoadingBlock, PageHeader } from "@/components/ui";
 import { PaperDialog } from "@/components/overlay";
 import { PaperThumb } from "@/components/paper-ui";
 import { MISTAKE_PAGES, WordsTabs } from "@/components/WordsTabs";
 import { ExplainContext, ExplanationCard } from "@/exam/Explanation";
+import { IeltsMistakesView } from "@/ielts/components/IeltsMistakesView";
 
 type Status = "pending" | "retired" | "all";
 const BATCH = 30; // 一次最多重做 30 题
@@ -61,7 +64,7 @@ function MistakeRow({ row, q, paper }: { row: MasteryRow; q?: Question; paper?: 
         <span className="min-w-0 flex-1 basis-40 truncate text-[14px] text-[var(--ink-500)]">{q?.stem ? q.stem.replace(/\s+/g, " ").slice(0, 40) : ""}</span>
         <span className="flex flex-none items-center">
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex h-10 items-center gap-1 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--ink-700)] hover:bg-[var(--paper-50)] hover:text-[var(--ink)]">
-            看解析 <CaretDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+            看解析 <CaretDown className={cn("size-3.5 transition-transform", open && "rotate-180")} weight="bold" />
           </button>
           <Link to={`${paperPath(row.paperId)}?focus=${row.questionId}`} className="inline-flex h-10 items-center rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--ink-500)] hover:bg-[var(--paper-50)] hover:text-[var(--ink)]">
             卷面
@@ -116,24 +119,38 @@ function EmptySheet() {
  */
 export function MistakesPage() {
   const navigate = useNavigate();
+  const settings = useSettings();
+  const targetExam = resolveTargetExam(settings);
+  const targetMeta = getTargetMeta(targetExam);
+  const ieltsMode = isIeltsExam(targetExam);
+
   const rows = useMistakes();
   const { index } = usePaperIndex();
   const [kind, setKind] = useState<SectionKind | "all">("all");
   const [paperFilter, setPaperFilter] = useState("all");
   const [status, setStatus] = useState<Status>("pending");
   const [batches, setBatches] = useState(false);
-  const [more, setMore] = useState<Set<string>>(new Set()); // 展开了全部错题的卷子
-  // 第一次打开：把升级前交过卷的记录补进来（只跑一次）
+  const [more, setMore] = useState<Set<string>>(new Set());
   useEffect(() => void backfillMastery(), []);
+  useEffect(() => {
+    setKind("all");
+    setPaperFilter("all");
+    setBatches(false);
+  }, [targetExam]);
 
   const titles = useMemo(() => new Map((index ?? []).map((p) => [p.id, p.title])), [index]);
-  const all = useMemo(() => rows ?? [], [rows]);
+  const examByPaper = useMemo(() => new Map((index ?? []).map((p) => [p.id, normalizeTargetExam(p.exam)])), [index]);
+
+  const all = useMemo(() => {
+    if (ieltsMode || !rows || !index) return [];
+    return rows.filter((r) => examByPaper.get(r.paperId) === targetExam);
+  }, [ieltsMode, rows, index, examByPaper, targetExam]);
+
   const pending = all.filter((r) => !r.retiredAt);
   const paperIds = useMemo(() => [...new Set(all.map((r) => r.paperId))], [all]);
   const paperOf = usePapers(paperIds);
 
   const shown = all.filter((r) => (status === "all" || (status === "pending" ? !r.retiredAt : !!r.retiredAt)) && (kind === "all" || r.kind === kind) && (paperFilter === "all" || r.paperId === paperFilter));
-  // 按试卷分组：最近出错的卷子在前；组内按题号
   const groups = useMemo(() => {
     const map = new Map<string, MasteryRow[]>();
     for (const r of shown) {
@@ -148,7 +165,6 @@ export function MistakesPage() {
   const byKind = KINDS.map((k) => ({ k, n: pending.filter((r) => r.kind === k).length })).filter((x) => x.n);
   const maxKind = Math.max(1, ...byKind.map((x) => x.n));
   const kindsPresent = KINDS.filter((k) => all.some((r) => r.kind === k));
-  // 重做全部：按试卷分批，每批最多 30 题
   const plan = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const r of pending) {
@@ -159,23 +175,26 @@ export function MistakesPage() {
   }, [pending]);
   const retryAll = () => (plan.length === 1 ? navigate(retryPath(plan[0].paperId, plan[0].ids)) : setBatches(true));
 
-  if (!rows) return <LoadingBlock />;
+  if (!ieltsMode && (!rows || !index)) return <LoadingBlock />;
 
   return (
     <div>
       <WordsTabs pages={MISTAKE_PAGES} label="错题" />
       <PageHeader
         title="错题本"
+        desc={`当前目标：${targetMeta.name} · 答对两次自动移出`}
         actions={
-          pending.length > 0 && (
+          !ieltsMode && pending.length > 0 ? (
             <Button variant="primary" onClick={retryAll}>
               <ArrowCounterClockwise className="size-[18px]" /> 重做全部待重做（{pending.length}）
             </Button>
-          )
+          ) : undefined
         }
       />
 
-      {!all.length ? (
+      {ieltsMode ? (
+        <IeltsMistakesView exam={targetExam} />
+      ) : !all.length ? (
         <EmptySheet />
       ) : (
         <>
@@ -278,7 +297,7 @@ export function MistakesPage() {
                     </ul>
                     {list.length > ROWS && !more.has(paperId) && (
                       <button type="button" onClick={() => setMore(new Set(more).add(paperId))} className="mt-1 inline-flex h-10 items-center gap-1 text-[13px] font-medium text-[var(--ink-700)] hover:text-[var(--ink)]">
-                        还有 <span className="num">{list.length - ROWS}</span> 道 <CaretDown className="size-3.5" />
+                        还有 <span className="num">{list.length - ROWS}</span> 道 <CaretDown className="size-3.5" weight="bold" />
                       </button>
                     )}
                   </div>

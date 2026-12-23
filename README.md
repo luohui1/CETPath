@@ -4,30 +4,36 @@
 
 # 英语之道 · CETPath
 
-**把真题做透，把生词记牢。**
+**专注本地文档深度研习，把生词放回语境记牢。**
 
-AI 驱动的四六级与考研英语真题研习工作台：<br>
-在原卷上做题、查词、手写批注，让感知全局上下文的 **AI 助教**伴读复盘，卷中生词带着原句入库**记忆树**。
+开源的 **纯前端英语试卷研习与语境记忆工作台**（适配四六级 / 考研 / 雅思 / 托福备考场景）：<br>
+支持导入**个人合法持有的本地 PDF 与练习材料**进行手写批注、点词查义与整句翻译；配备 **2.5D 可视化 AI 助教**拆解长难句与做题逻辑；<br>
+用 **语境释义置顶闪卡 + 瞬猜词尺 + 三维词根记忆树** 高效攻克核心考纲词汇。
 
 <p>
   <a href="https://yingyu-preview.vercel.app">
-    <img src="https://img.shields.io/badge/在线预览-yingyu--preview.vercel.app-2563EB?style=for-the-badge&logo=vercel&logoColor=white" alt="在线预览">
-  </a>
-  <a href="https://github.com/luohui1/CETPath/releases/tag/data-v1">
-    <img src="https://img.shields.io/badge/真题数据包-GitHub_Releases-0F172A?style=for-the-badge&logo=github&logoColor=white" alt="真题数据包">
+    <img src="https://img.shields.io/badge/功能演示预览-yingyu--preview.vercel.app-2563EB?style=for-the-badge&logo=vercel&logoColor=white" alt="功能演示预览">
   </a>
 </p>
 
-<sub>免登录体验四级、六级、考研各一套完整样卷；可在「设置 → Agent 模型」填入自己的 OpenAI 兼容 Key 体验 AI 助教（仅存本地浏览器）。</sub>
+<sub>注：本项目仅提供开源学习软件工具，<b>不内置、不提供任何受版权保护的真题试卷、题库或音频资料</b>；可在「设置 → Agent 模型」填入自己的 OpenAI 兼容 API Key 调用大模型（密钥仅存本机浏览器）。</sub>
 
-[在线预览](https://yingyu-preview.vercel.app) · [核心亮点](#核心亮点) · [功能详解](#功能详解) · [快速开始](#快速开始) · [数据准备](#数据准备) · [技术架构](#技术架构) · [常见问题](#常见问题)
+[功能演示](https://yingyu-preview.vercel.app) · [版权声明](#版权与免责声明) · [核心亮点](#核心亮点) · [功能详解](#功能详解) · [技术架构](#技术架构) · [快速开始](#快速开始) · [本地数据构建](#本地数据构建与自有资料导入) · [常见问题](#常见问题)
 
-[![AI Agent](https://img.shields.io/badge/AI_助教-OpenAI_Compatible-10B981)](#ai-助教) [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev) [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org) [![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](https://vite.dev) [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com) [![PWA](https://img.shields.io/badge/PWA-离线可用-5A0FC8?logo=pwa&logoColor=white)](https://vite-pwa-org.netlify.app) [![FSRS](https://img.shields.io/badge/间隔重复-FSRS-F08A24)](https://github.com/open-spaced-repetition/ts-fsrs) [![PDF.js](https://img.shields.io/badge/原卷-PDF.js-E44D26?logo=mozilla&logoColor=white)](https://mozilla.github.io/pdf.js/) [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![LINUX DO](https://img.shields.io/badge/LINUX_DO-社区-1a1a1a)](https://linux.do)
+[![AI Agent](https://img.shields.io/badge/AI_可视化助教-OpenAI_Compatible-10B981)](#1-上下文感知--25d-可视化-ai-助教) [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev) [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org) [![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](https://vite.dev) [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com) [![PWA](https://img.shields.io/badge/PWA-本地优先-5A0FC8?logo=pwa&logoColor=white)](https://vite-pwa-org.netlify.app) [![FSRS](https://img.shields.io/badge/间隔重复-FSRS_v4-F08A24)](https://github.com/open-spaced-repetition/ts-fsrs) [![PDF.js](https://img.shields.io/badge/文档引擎-PDF.js_+_双栏机考器-E44D26?logo=mozilla&logoColor=white)](https://mozilla.github.io/pdf.js/) [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![LINUX DO](https://img.shields.io/badge/LINUX_DO-社区-1a1a1a)](https://linux.do)
 
 </div>
 
+<a name="版权与免责声明"></a>
+
+> [!IMPORTANT]
+> **版权与免责声明（纯工具软件 · 不提供任何版权资料）**
+> 1. 本仓库（`CETPath`）**仅开源纯前端英语学习工具、PDF 本地批注渲染引擎与词汇记忆算法源代码**（MIT License）。
+> 2. **本项目及作者明确不提供、不内置、不托管、也不通过任何形式（含仓库、Release、网盘或外链）分发任何受版权保护的考试真题原卷、商业出版物题库（如剑桥雅思系列等）、官方听力录音或第三方机构解析资料。**
+> 3. 文中截图仅用于演示软件界面交互与排版渲染能力。学习者如需使用试卷研习、双栏模考或精听功能，须在本机自行导入**个人通过合法渠道购买或获取的学习文档**，所有导入文件与学习记录仅保存在用户本机。
+
 <p align="center">
-  <img src="docs/images/promo-hero.webp" alt="英语之道 CETPath：AI 助教在卷子旁边画句子结构图，右下是记忆树" width="100%">
+  <img src="docs/images/promo-hero.webp" alt="英语之道 CETPath：本地 PDF 长难句高亮 + 2.5D 树状语法结构拆解 + 语境常见释义置顶闪卡" width="100%">
 </p>
 
 ## 核心亮点
@@ -36,130 +42,157 @@ AI 驱动的四六级与考研英语真题研习工作台：<br>
 <tr>
 <td width="33%" valign="top">
 
-**🤖 全卷感知的 AI 助教**<br>
-免复制粘贴，直接读取卷面文章、作答、耗时与笔记。按「读题 → 定位 → 定位句 → 排除」嵌入式卡片讲题，读写生词本与错题本，具备长期记忆。
+**🤖 上下文感知 · 2.5D 可视化助教**<br>
+免来回复制粘贴，直接结合当前打开的本地文档上下文解答疑问。点词或选短语后可无缝追问；回答内直接渲染**破题推导图、2.5D 语法结构树、篇章脉络图与主观题红笔精修**。
 
 </td>
 <td width="33%" valign="top">
 
-**📄 原版 PDF 卷面做题**<br>
-原卷加文字层渲染：点词还原词形出卡，手写笔压感圈画，荧光笔高亮，每题自带深度解析，听力音频与原文逐句同步。
+**📄 本地 PDF 研习 + 双栏机考引擎**<br>
+支持在本地导入个人合法持有的 PDF 学习试卷与结构化题包（支持整行无缝色带高亮、跨页长句自动拼接、点词查释义与整句翻译、压感防误触手写），以及左右分栏计时练习界面（**不提供任何版权题库资料**）。
 
 </td>
 <td width="33%" valign="top">
 
-**🌳 记忆树 + FSRS 背词**<br>
-生词带着真题原句入库。同根、短语、易混三枝串联，FSRS 算法动态调度复习，支持一天多轮与晚间自测速览表。
+**🧠 语境常见义置顶 + 瞬猜词尺 + 记忆树**<br>
+基于开源词典与个人阅读语境记录，看词优先展示你在句子里查过的**本句语境义**与常见核心释义，折叠生僻杂项，配合瞬猜词尺极速过筛。
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-**🎯 题型专项与错题闭环**<br>
-从任意真题按听力、阅读、翻译或写作单独截取计分，错题自动归档并支持交卷后一键呼叫 AI 复盘。
+**🎧 本地音频精练 + 🎙️ 口语录音练习**<br>
+支持为本地音频配置逐句时间轴同步；独立「听力精练」工作台支持关键词挖空听写、盲听遮挡与逐句跟读录音对比；口语训练台支持分段倒计时录音自测与 AI 点评。
 
 </td>
 <td valign="top">
 
-**🧩 AI 长难句结构拆解**<br>
-主干、从句、修饰成分分色拆解；既有一键预置卡片，也可在卷面框选任意句子交由 AI 实时剖析语法结构。
+**🎯 题型分项练习 + 错题双次销号**<br>
+支持按听力、选词、阅读、翻译或写作进行分项计时训练；错题自动归入本机错题本，必须**连续两次重做答对**才自动销号移出，杜绝蒙对即过。
 
 </td>
 <td valign="top">
 
-**📴 本地优先 · PWA 离线**<br>
-作答、笔记、生词与 AI 学习档案均存于本地 IndexedDB；安装 PWA 后无网亦可刷卷背词，支持备份导入与云端同步。
+**📴 本地优先 · 平板横屏离线 PWA**<br>
+作答、压感笔迹、FSRS 记忆卡片与 AI 学习档案均存于本机 `IndexedDB`；专为 iPad / 安卓平板横屏手写优化，安装 PWA 后离线可用，支持本地备份导入导出。
 
 </td>
 </tr>
 </table>
 
-## 设计理念：围绕一套真题的 AI 闭环
+## 设计理念：读写练背一体的本地学习闭环
 
-传统备考把「刷题、背词、问 AI」割裂在三个工具里。**CETPath（英语之道）** 将三者收束于同一张原卷：
+传统备考往往把「读文档、精听、练口语、背单词、问 AI」割裂在多个软件里，背单词脱离上下文语境、问 AI 还要反复截图复制。**CETPath（英语之道）** 提供一套纯粹的本地化学习容器，将自有学习材料与词汇记忆串联成闭环：
 
 ```mermaid
 flowchart LR
-  A[选卷] --> B[原卷手写做题 & 点词]
-  B --> C[交卷判分 & 解析]
-  C --> D[AI 助教感知上下文复盘]
-  D --> E[错题 & 原句生词入库]
-  E --> F[FSRS 记忆树复习]
-  F -.下一套真题高亮已学生词.-> A
+  A["设定个人学习目标<br/>(四六级/考研/雅思/托福)"] --> B["导入自有合法学习文档<br/>手写批注 / 点词查义 / 整句翻译"]
+  B --> C["计时练习与自测<br/>挖空精听 & 口语录音"]
+  C --> D["2.5D 可视化 AI 助教<br/>语法树 / 推导流 / 红笔精修"]
+  D --> E["错题双次销号 &<br/>原句语境义入库"]
+  E --> F["语境义置顶闪卡<br/>瞬猜词尺 + 词根记忆树"]
+  F -.后续阅读自动高亮已学生词.-> B
 ```
 
-- **原卷即工作台**：保留原版 PDF 排版，点词查词、点题号作答、手写笔圈画批注。
-- **AI 懂你的上下文**：AI 助教实时感知当前文章、选项、你的正误与耗时，还能在卷面直接高亮长难句、替你管理生词本与解题思路库。
-- **真题语境生根**：卷中查过的词自动绑定真题原句进入词书，并在后续试卷中自动高亮重现。
+- **语境释义与常见核心义置顶**：告别动辄十几个生僻义项的词典轰炸——阅读查词记下的**本句语境释义**与高频常见义始终排在最前，词典冷僻义项默认折叠不打扰。
+- **AI 结合完整上下文讲解**：从文档点词或框选句子发起提问后，AI 助教可结合当前页面上下文拆解语法主干、梳理段落脉络或批改译文作文。
+- **纯粹认读结合词根与 FSRS 曲线**：看英文单词与例句直接想意思（支持词根/短语渐进提示及拼写、听写模式），配合「瞬猜词尺」遮条自检与 [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) 间隔重复调度高效滚熟。
 
 ---
 
 ## 功能详解
 
-### AI 助教
+### 1. 上下文感知 · 2.5D 可视化 AI 助教
 
-<img src="docs/images/promo-agent.webp" alt="AI 助教在卷子旁边分屏讲第 47 题：解题步骤卡、句子结构图和词汇卡" width="100%">
+<img src="docs/images/promo-agent.webp" alt="AI 助教可视化工作台：逻辑推导图与主观题红笔精修" width="100%">
 
-在卷面旁分屏开启，无需复制题目即可直接提问（如「第 47 题怎么做」），回答内直接嵌入交互式结构卡片：
+既可在阅读做题页右侧**分屏伴读**，也可进入独立的**「可视化图解台」**。无需反复粘贴文本，直接提问即可在回答中生成可交互的 2.5D 教学卡片：
 
-1. **读题 → 定位 → 定位句 → 排除**：四步卡片逐级展开，理清解题逻辑；
-2. **嵌入式可视化**：回答内直接渲染**句子成分结构图**（点色块看语法作用）、**定位句与选项对照图**、**词汇卡**与**即时小测**；
-3. **随手沉淀**：回答中选中任意词句可一键收入生词本或「解题思路库」。
+1. **逻辑破题推导图**：按「① 题眼锁定 → ② 原文证据定位 → ③ 转折/同义改写推导链 → 选项正误分流」可视化拆解阅读理解逻辑；
+2. **主观题红笔精修**：对英文写作与翻译给出分档评估、四维诊断、红笔逐句修改原因及升格示范，支持亮点表达一键收入生词本；
+3. **单句/单词精准聚焦与跨轮追问**：点击「问这句」或「问这个词」首轮严格聚焦当前词句解析，后续追问可无缝衔接整篇上下文。
 
-<img src="docs/images/promo-agent-memory.webp" alt="交卷后找 Agent 复盘，下面是解题思路库和 Agent 的长期记忆" width="100%">
+<img src="docs/images/promo-agent-memory.webp" alt="阅读篇章三层逻辑脉络图、长期学习者档案与生词卡片" width="100%">
 
-**全局工具调用与长期记忆**：
+**全局工具调用与长期学习档案**：
 
 | 感知与操作域 | AI 助教能力 |
-|---|---|
-| **试卷与卷面** | 读取文章、题目、你的作答、正误、单题用时与手写笔记；可在卷面直接标注与拆解长难句 |
-| **生词与错题** | 查词、增删改生词本、标记已掌握；归档错题并按题型诊断薄弱项 |
-| **解题思路库** | 将复盘提炼的技巧按题型归类沉淀，供考前速查 |
-| **学习者档案** | 每次对话后自动融合更新你的目标、语法弱项与偏好讲法，结合实时刷题统计持续进化 |
+| --- | --- |
+| **文档上下文联动** | 读取当前本地导入文档的段落、题目结构、作答状态与手写笔迹；支持一键回跳文档对应位置闪烁定位 |
+| **篇章与语法图解** | 生成全文「引入 → 转折立论 → 例证」行文脉络图、2.5D 可折叠父子语法结构树，并支持在页面划线标记 |
+| **生词本与错题本** | 查词、增删改生词常用释义、生成随堂词汇卡；归档错题并按题型统计薄弱环节 |
+| **思路库与长期档案** | 一键将解题笔记收进本机「解题思路库」；对话后自动更新你的学习目标、语法弱项与讲解偏好 |
 
-> 后端仅依赖 Python 标准库，可对接任意 OpenAI 兼容接口（DeepSeek、Gemini 等），API 密钥仅保存在服务端。
+---
 
-### 原卷做题与听力同步
+### 2. 本地 PDF 文档研习：整行无缝高亮与点词翻译
 
-<img src="docs/images/promo-exam.webp" alt="在原卷上手写圈画、荧光笔高亮，点词弹出词卡，每道题自带解析" width="100%">
+<img src="docs/images/promo-exam.webp" alt="本地 PDF 卷面点词：整行无缝色带高亮、核心释义与整句翻译" width="100%">
 
-- **点词即查**：自动词形还原（如 `studies → study`），展示音标、真人发音、词根拆解；框选多词可查短语或整句翻译。
-- **生词跨卷高亮**：生词本中的词汇与短语会在后续每一套真题卷面自动标出。
-- **防误触手写**：手指滑动翻页、手写笔压感落墨（支持荧光笔、下划线、便签、套索与撤销）。
-- **双模式与深度解析**：支持「练习模式」与「全真计时模拟」（按四六级官方规则折算分值），每题附带信号词、定位句、逐项排除与译文。
+- **本地词级对齐与整行无缝高亮**：内置本地脚本支持对个人导入的 PDF 文档提取词级坐标、修复断词与**跨页长句自动拼接**，整句高亮呈现平滑纸书色带。
+- **语境释义 + 整句翻译**：点击任意单词自动还原词形并识别上下文常见短语搭配，置顶显示常见释义，支持对照查看整句中文译文。
+- **防误触压感手写**：手指滑动翻页，触控笔压感落墨（支持荧光笔、下划线、便签、套索移动与多级撤销），生词本词汇在后续文档中自动划线提示。
+- **双模式自测计时**：支持「练习即判」与「倒计时自测」两种本地作答模式。
 
-<img src="docs/images/promo-listening.webp" alt="听力播放器：真题音频、按段跳转、原文逐句同步，答案句用荧光笔和题号标出" width="100%">
+---
 
-- **听力逐句同步**：支持倍速、按段跳转与单句循环；原文同步高亮，答案句以荧光笔与题号标出，点击题号即刻跳回卷面对应题目。
+### 3. 双栏分屏练习器、五大开源词书与口语自测台
 
-### 专项训练与错题本
+- **左右双栏阅读/听力练习界面**：针对长篇阅读与听力填空场景提供可拖拽左右分栏界面，支持顶部计时、段落高亮笔记与交卷后核对答案模式（需用户在本地自行导入结构化练习 JSON，**本项目不内置任何版权题库**）。
+- **基于开源词典构建五大考纲词表**：基于开源 [ECDICT](https://github.com/skywind3000/ECDICT) 词频标签生成**四级、六级、考研、雅思与托福**核心词表，按词频分段规划每日学习量。
+- **分段倒计时口语录音台**：支持按常见口语问答、朗读与个人陈述流程进行准备倒计时与麦克风录音回放，可配合自定义大模型获取表达升格建议。
 
-<img src="docs/images/promo-practice.webp" alt="专项训练按题型列出真题，交卷单和错题本" width="100%">
+---
 
-- **题型拆解训练**：从任意真题中单独抽取听力、选词填空、长篇/仔细阅读、翻译或写作独立练习计分。
-- **交卷复盘单**：汇总得分、耗时与错题分布，支持「只重做错题」或一键召唤 AI 助教逐题复盘。
+### 4. 本地音频同步与「听力精练」挖空听写台
 
-### 长难句结构解析
+<img src="docs/images/promo-listening.webp" alt="听力精练工作台：关键词挖空听写、盲听遮挡与逐句跟读录音" width="100%">
 
-<img src="docs/images/promo-syntax.webp" alt="长难句结构卡片：主干、从句、修饰成分分色标出" width="100%">
+- **音频逐句同步播放**：导入本地音频与时间轴字幕后，支持一键跳段、0.8x–1.2x 倍速与单句循环播放。
+- **独立「听力精练」工作台**：将听力文本拆成逐句精听训练——支持**关键词智能挖空听写**（空格跳空、回车核对、双击偷看）、**全句盲听遮挡**与**逐句跟读录音对比**。
 
-默认留白供自己分析；开启右侧「长难句」后，卷面句首浮现编号，点开即可查看**主谓宾主干、从句与修饰关系的分色拆解卡**，亦可框选卷面任意句子让 AI 现场剖析。
+---
 
-### 背单词：记忆树
+### 5. 2.5D 可折叠父子语法结构树
 
-<img src="docs/images/promo-words.webp" alt="记忆树、背词卡片和晚间单词速览" width="100%">
+<img src="docs/images/promo-syntax.webp" alt="2.5D 语法结构树：主谓宾三词主干脊柱与多级从句树状分支" width="100%">
 
-- **三维记忆树**：以词根为干、前缀为叉、同根词为叶，节点颜色映射记忆深度；同步串联**同根词、短语搭配、易混词辨析**三根枝。
-- **FSRS 算法与提示阶梯**：基于 [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 划分 5 级记忆状态；遗忘时先给「词根拆法」一级提示，再给「分块释义」二级提示。
-- **多轮复习与晚间速览**：支持早中晚多轮快刷，晚间自动生成同根/易混/后缀速览表供遮挡自测；内置四级、六级、考研大纲词表与离线真人发音。
+- **先立脊柱，再挂分支**：抛弃传统密密麻麻的括号划线，先抽出「`主语 → 谓语 → 宾语`」极简主干脊柱，一秒看懂整句骨架；再将同位语从句、定语从句、分词与插入语按父子层级挂接展开。
+- **页面双向联动**：支持一键切换「只看主干」与完整语法树；分屏模式下点击语法色块或「定位」按钮，左侧页面自动平滑滚动到对应句子。
 
-### 全景页面与平板适配
+---
 
-<img src="docs/images/promo-pages.webp" alt="首页、真题列表、学习统计、生词本、词书、AI 助教页" width="100%">
+### 6. 背单词：语境常见义置顶闪卡 + 瞬猜词尺 + 三维记忆树
 
-- **全流程页面**：涵盖今日推荐首页、按年份归档的真题库、学习统计看板、生词本及独立 AI 助教页。
-- **平板横屏优先**：专为平板手写刷题优化（笔墨与手势分离），支持安装为桌面/平板 PWA 离线使用。
+<img src="docs/images/promo-words.webp" alt="语境释义置顶闪卡、三维词根记忆树与瞬猜词尺" width="100%">
+
+围绕「看到单词直接反映出核心常见意思」这一目标，背词模块做了彻底减负与聚焦：
+
+1. **语境释义与常见释义置顶**  
+   正面呈现 **大字单词 + 语境例句**（支持键盘 `1–3` 秒评、`H` 看词根拆解提示、`V` 发音，另支持拼写与听写模式）；翻开后最上方直接展示你在阅读时记下的**本句语境释义**与常见核心释义，收起生僻词典义项。
+2. **词根公式 + 三维记忆树 + 个人出处回跳**  
+   同屏展示词源拆解公式（OpenEtymology）、同根/短语/易混三维记忆树，以及你在本地文档中收藏该词时的原句出处。
+3. **2.5D 瞬猜词尺 + FSRS 间隔重复**  
+   像拿半透明词尺遮住词表一样按组快速扫读自检（支持「遮释义 / 遮单词 / 对照」切换，标红不会的词就地展开词根拆解），未过熟词逐轮清零并自动接入 [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) 5 级记忆调度。
+
+---
+
+### 7. 分项练习与错题双次销号
+
+<img src="docs/images/promo-practice.webp" alt="分项训练与错题双次销号机制" width="100%">
+
+- **题型拆分自测**：从本机已导入练习卷中按题型单独抽取训练，支持即时核对与限时自测，与整卷记录互不干扰。
+- **错题双次销号机制**：答错题目自动进入本机错题本；支持按题型集中重做，**必须连续两次重做答对**才自动归入「已掌握」。
+
+---
+
+### 8. 全景学习看板与平板横屏适配
+
+<img src="docs/images/promo-pages.webp" alt="今日学习首页、题库管理、口语训练台、生词本、词书与学习统计看板" width="100%">
+
+- **多备考目标切换**：侧边栏随时切换 **四级 / 六级 / 考研 / 雅思** 目标视图，首页任务、专项筛选与配套词书自动联动。
+- **平板横屏优先**：针对触控笔书写与手势滑动深度调优，安装桌面或平板 PWA 后支持离线使用与本地 JSON/CSV/PDF 备份导出。
 
 <div align="right"><a href="#readme-top">↑ 回到顶部</a></div>
 
@@ -169,23 +202,29 @@ flowchart LR
 
 ```
 浏览器端 (Local-First PWA)
-├── React 19 + TypeScript 5.8 + Tailwind CSS 4
-├── PDF.js           原卷渲染与文字层坐标映射（点词查词、长难句精准定位）
-├── Dexie/IndexedDB  本地存储作答、笔迹、生词、FSRS 卡片与 AI 学习档案
-├── ts-fsrs          FSRS 间隔重复调度算法
-├── Workbox          离线缓存（应用外壳、词典分片、已打开试卷）
-└── Grasso           自研设计系统 (src/grasso/)
+├── React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS 4
+├── 双模式本地练习渲染引擎
+│   ├── PDF.js 文档引擎    词级坐标映射、整行无缝高亮、跨页长句拼接、压感手写批注 (src/exam/)
+│   └── 双栏机考练习引擎   左右可拖拽分栏阅读/听力/写作计时自测与防剧透核对锁 (src/ielts/)
+├── 词汇记忆与开源词典引擎
+│   ├── 开源词典与常见义库 ECDICT 词典分片 + 考纲词表 + 语境常见释义懒加载 (public/dict/)
+│   ├── 认读闪卡与瞬猜词尺 本句语境义置顶闪卡、拼写/听写强化、2.5D 标记式瞬猜词尺 (src/review/, src/pages/Review.tsx)
+│   └── ts-fsrs + 记忆树   FSRS v4 5 级间隔重复调度 + 词根/短语/易混三维图谱 (src/components/MemoryTree.tsx)
+├── 听说精练引擎           逐句音频切片、关键词挖空听写、WebAudio 波形跟读录音 (src/studio/, src/pages/)
+├── 2.5D 生成式教学 UI     语法脊柱树、逻辑推导图、篇章脉络图、红笔作文精修 (src/exam/AgentVisuals.tsx)
+├── Dexie / IndexedDB      本地优先存储作答、笔迹、生词、错题记录与 AI 学习者档案
+└── Workbox ServiceWorker  外壳预缓存 + 本地资源按需缓存，离线顺畅可用
 
-服务端 (可选，仅 AI 助教与云同步需要)
-├── nginx            静态托管 + 反向代理 (/api/agent/、/admin)
-└── server/agent_server.py   Python 标准库轻量服务，对接任意 OpenAI 兼容模型并自带管理后台
+服务端 (可选，仅自建 AI 接口代理与多端个人数据同步需要)
+├── Nginx                  静态托管与 /api/ 反向代理
+└── server/agent_server.py 零第三方依赖 Python 标准库服务，对接任意 OpenAI 兼容模型并自带 /admin 后台
 ```
 
 ---
 
 ## 快速开始
 
-环境要求：Node.js 20+（不部署 Python 后端也可完整使用原卷做题、听力与记忆树背词）。
+环境要求：**Node.js 20+** 与 **Python 3**（`npm run dev` / `npm run build` 会自动运行 Python 脚本导出 Agent 提示词配置；无需启动后端，直接在前端设置里填入自己的模型 API Key 即可运行）。
 
 ```bash
 git clone https://github.com/luohui1/CETPath.git
@@ -194,68 +233,44 @@ npm install
 npm run dev
 ```
 
-> [!TIP]
-> 为保持 Git 仓库轻量，真题试卷、离线词典与听力音频打包在 **[GitHub Releases (`data-v1`)](https://github.com/luohui1/CETPath/releases/tag/data-v1)** 中，下载解压到 `public/` 目录即可直接刷题。
+### 本地数据构建与自有资料导入
 
-### 数据准备
+> [!NOTE]
+> 本仓库严格执行**「软件工具与学习资料分离」**：仓库中不提供任何受版权保护的试卷、题库或音频下载。你可以按以下步骤在本地使用开源数据构建词典，并导入个人合法持有的文档。
 
-#### 方式一：直接下载数据包（推荐）
+1. **构建离线开源词典与词根库**
+   下载对应开源协议的数据集放入本地 `data/raw/` 目录后运行构建脚本：
+   - [ECDICT](https://github.com/skywind3000/ECDICT)（MIT）：放入 `data/raw/ecdict/ecdict.csv`，运行 `npm run build:dict`
+   - [OpenEtymology](https://github.com/openetymology/OpenEtymology)（CC BY-SA 4.0）：放入 `data/raw/openetymology/`，运行 `npm run build:roots`
+   - [Lexkite confused-words-dataset](https://github.com/lexkiteapp/confused-words-dataset)（CC BY 4.0）：放入 `data/raw/lexkite/confused-words.json`，运行 `python scripts/build_confusables.py`
 
-前往 [Releases · data-v1](https://github.com/luohui1/CETPath/releases/tag/data-v1) 下载所需压缩包，解压至项目 `public/` 目录即可：
-
-| 压缩包 | 解压路径 | 内容说明 |
-| --- | --- | --- |
-| `cetpath-papers.tar.gz` | `public/papers/` | 137 套完整试卷（四级 68 套、六级 68 套、考研英语一 1 套，含原版 PDF、题目 JSON、解析、译文与长难句） |
-| `cetpath-dict.tar.gz` | `public/dict/` | 离线词典（ECDICT）、词根词缀（OpenEtymology）与易混词数据（Lexkite） |
-| `cetpath-audio.tar.gz` | `public/audio/` | 四六级真题听力音频（可选下载；不含单词真人发音，背词默认使用浏览器语音） |
-
-命令行一键解压示例：
-
-```bash
-# 下载压缩包后在项目根目录执行
-tar -xzf cetpath-papers.tar.gz -C public
-tar -xzf cetpath-dict.tar.gz -C public
-tar -xzf cetpath-audio.tar.gz -C public   # 可选，需要听力音频时解压
-```
-
-#### 方式二：从原始资料自行构建
-
-| 数据模块 | 目标路径 | 构建方式 |
-| --- | --- | --- |
-| **词典** | `public/dict/` | 下载 [ECDICT](https://github.com/skywind3000/ECDICT) 的 `ecdict.csv` 至 `data/raw/ecdict/`，运行 `npm run build:dict` |
-| **词根词缀** | `public/dict/roots/` | 将 [OpenEtymology](https://github.com/openetymology/OpenEtymology) EPUB 放入 `data/raw/openetymology/`，运行 `npm run build:roots` |
-| **真题试卷** | `public/papers/` | 使用导入脚本将**有权使用**的真题 PDF 转为原卷数据（格式见 [`docs/试卷数据格式.md`](docs/试卷数据格式.md)） |
-| **听力与发音** | `public/audio/` | 听力随 `npm run import:cet` 导入；单词发音通过 `npm run fetch:word-audio` 获取 |
+2. **在本地导入个人合法持有的学习文档（可选）**
+   参考 [`docs/试卷数据格式.md`](docs/试卷数据格式.md) 的本地 JSON/PDF 规范，将你个人合法拥有的学习 PDF 或练习文件放入本机 `public/papers/` 等目录（相关数据目录已在 `.gitignore` 中排除，不会提交至 Git），随后运行 `npm run check:papers` 生成本机索引即可在浏览器中打开研习。
 
 <details>
-<summary><b>常用构建与数据导入命令（点击展开）</b></summary>
+<summary><b>常用本地开发与构建命令（点击展开）</b></summary>
 
-| 命令 | 说明 |
+| 命令 / 脚本 | 说明 |
 | --- | --- |
-| `npm run dev` / `npm run dev:lan` | 启动本地开发服务器 / 暴露局域网供平板访问 |
-| `npm run build` / `npm run preview` | 类型检查并打包至 `dist/` / 本地预览构建结果 |
-| `npm run organize:cet` | 整理四六级资料包为按考试与年月归档的标准目录 |
-| `npm run import:cet` | 导入整理好的四六级真题、解析与听力为原卷数据 |
-| `npm run import:kaoyan -- 2019` | 导入考研英语（一）真题与答案 PDF（去水印、定位题号与单词） |
-| `npm run import:sample` | 导入四级官方样卷（六级使用 `python -I scripts/import_neea_sample.py cet6`） |
-| `npm run inspect:pdf -- 文件.pdf` | 检查 PDF 文字层完整性与试卷类型 |
-| `npm run check:papers` / `npm run thumbs` | 校验试卷 JSON 并生成 `index.json` / 生成试卷首页缩略图 |
-| `npm run polish:explain` / `npm run align:transcripts` | 整理解析至 `public/papers/explain/` / 听力原文逐句对齐音频 |
-| `npm run build:dict` / `npm run build:roots` | 生成按首字母分片的词典数据 / 生成词根词缀与同根词树 |
+| `npm run dev` / `npm run dev:lan` | 启动本地开发服务器 / 暴露局域网地址供平板真机调试 |
+| `npm run build` / `npm run build:preview` | 类型检查并构建前端静态包至 `dist/` |
+| `npm run build:dict` / `npm run build:roots` | 从开源 ECDICT 生成首字母词典分片 / 从 OpenEtymology 构建词根树 |
+| `npm run build:context-phrases` | 构建常见短语与固定词伙识别索引 |
+| `npm run check:papers` / `npm run thumbs` | 校验本机导入文档的数据格式并生成本地 `index.json` 与缩略图 |
 
 </details>
 
-### 部署 AI 助教（可选）
+### 部署自用 AI 代理与云同步后端（可选）
 
 ```bash
 python3 server/agent_server.py set-password   # 首次运行：设置 /admin 管理后台密码
-python3 server/agent_server.py serve          # 启动服务（默认监听 127.0.0.1:8787）
+python3 server/agent_server.py serve          # 启动轻量后端（默认监听 127.0.0.1:8787）
 ```
 
-通过 Nginx 将 `/api/agent/`、`/api/admin/`、`/admin` 反向代理至 `127.0.0.1:8787`（参考 [`deploy/nginx.conf`](deploy/nginx.conf) 与 [`deploy/yingyu-agent.service`](deploy/yingyu-agent.service)），访问 `/admin` 填入 OpenAI 兼容接口地址、模型名（如 DeepSeek、Gemini）与密钥即可。
+通过 Nginx 将 `/api/agent/`、`/api/auth/`、`/api/sync/`、`/api/admin/` 与 `/admin` 反向代理至 `127.0.0.1:8787`（参考 [`deploy/nginx.conf`](deploy/nginx.conf) 与 [`deploy/yingyu-agent.service`](deploy/yingyu-agent.service)），访问 `/admin` 配置任意 OpenAI 兼容接口（DeepSeek、Gemini、OpenAI、Qwen 等）即可。
 
 > [!WARNING]
-> 公网部署时请务必在 `/admin` 中设置**激活码**或在 Nginx 层限制访问，防止接口额度被未授权调用。
+> 公网部署个人实例时请务必在 `/admin` 中启用**设备激活码**或在网关层配置访问控制，并且**切勿在公开实例上托管或公开传播任何受版权保护的第三方试题、题库或音频资料**。
 
 ---
 
@@ -263,44 +278,64 @@ python3 server/agent_server.py serve          # 启动服务（默认监听 127.
 
 ```
 src/
-  pages/        应用页面（首页、真题库、做题、背词、生词本、记忆树、统计、设置…）
-  exam/         原卷工作台（PDF 卷面、答题卡、手写笔记、长难句、AI 助教分屏）
-  review/       拼写卡片与真题原句语境复习
-  components/   通用组件（查词卡、听力播放器、记忆树可视化…）
-  lib/          核心逻辑（IndexedDB、词典、FSRS、词根树、AI Agent 接口）
-  grasso/       Grasso 设计系统
-server/         AI 助教轻量后端（Python 标准库）
-scripts/        数据导入、对齐、词典构建与校验脚本
-deploy/         Nginx 与 systemd 部署配置示例
-docs/           架构设计文档、试卷数据格式规范与宣传截图
+  pages/        核心页面（首页、本地题库、专项、听力精练、口语训练、AI 图解台、背词、生词本、记忆树、统计…）
+  exam/         本地 PDF 研习工作台（词级渲染、无缝高亮、压感手写、答题条、2.5D AI 助教分屏与视觉卡片）
+  ielts/        双栏阅读/听力/写作计时练习器与交卷核对模块
+  review/       语境常见义置顶闪卡、2.5D 瞬猜词尺、生词原句出处与拼写/听写强化
+  studio/       听说精练底层模块（逐句音频裁剪、挖空听写比对、麦克风录音存储）
+  components/   通用组件（查词弹窗、三维词根记忆树、热力图、全局目标切换…）
+  lib/          核心领域逻辑（IndexedDB、语境与常见义词典、FSRS 调度、跨页分句、Agent 工具链）
+  grasso/       Grasso 界面设计令牌系统
+server/         零外部依赖 Python 标准库后端（AI 助教流式代理、长期记忆融合、个人账号同步、管理后台）
+scripts/        开源词典构建、本地 PDF 词级坐标提取与格式校验脚本
+deploy/         Nginx、systemd 与部署参考配置
+docs/           架构设计记录与本地文档数据格式规范
 ```
 
 ## 常见问题
 
 <details>
-<summary><b>1. clone 下来为什么没有真题卷子？</b></summary>
+<summary><b>1. 本项目是否提供四六级、考研或雅思历年真题 PDF、题库与听力音频？</b></summary>
 
-为了保持 Git 仓库轻量、避免大体积 PDF 和音频拖慢 `git clone`，真题试卷、离线词典和听力音频统一打包在 [GitHub Releases (`data-v1`)](https://github.com/luohui1/CETPath/releases/tag/data-v1) 中。下载解压到 `public/` 目录即可直接使用，也可以按 [数据准备](#数据准备) 自行导入其他卷子。
+**不提供。** 本仓库仅提供开源的纯前端学习工具软件，坚决尊重各考试主办方与出版机构的知识产权，**不内置、不托管、也不通过任何渠道提供任何受版权保护的真题原卷、商业题库或音频文件**。请使用你个人通过合法渠道购买或获取的学习资料，按 [`docs/试卷数据格式.md`](docs/试卷数据格式.md) 在本机自行导入使用。
 </details>
 
 <details>
-<summary><b>2. 不配置 AI 后端可以用吗？支持哪些大模型？</b></summary>
+<summary><b>2. 不部署 Python 后端可以使用 AI 助教吗？</b></summary>
 
-可以。原卷做题、点词查词、手写笔记、听力同步与记忆树背词均在浏览器本地运行；配置后端后可接入 DeepSeek、Gemini、OpenAI 等任意 OpenAI 兼容接口开启 AI 助教与实时长难句剖析。
+可以！在应用内打开「**设置 → Agent 模型**」，直接填入你自己的 OpenAI 兼容接口地址与 API Key（支持 DeepSeek、OpenAI、Gemini、硅基流动等），浏览器会直连你的模型接口完成句子拆解与可视化图解，Key 仅保存在你本机浏览器中。
 </details>
 
 <details>
-<summary><b>3. 学习数据存在哪里？如何跨设备同步？</b></summary>
+<summary><b>3. 背单词为什么默认只展示语境释义与常见核心释义？</b></summary>
 
-默认存储在浏览器本地 `IndexedDB` 中，可在设置页导出/导入备份文件；若部署了后端服务，登录账号即可自动云端同步。
+英语高频词往往一词多义，传统词典动辄列出十几个生僻义项反而拖慢反应。系统优先把你在阅读原句里查过的**本句语境释义**和常见核心释义放在最前面，让你看到单词就能迅速反映出核心意思；需要查全义项时点「展开更多词典义项」即可查看。
 </details>
 
-## 数据来源、版权与致谢
+<details>
+<summary><b>4. 学习记录保存在哪里？换平板或电脑怎么同步？</b></summary>
 
-- **开源数据致谢**：词典释义与音标来自 [ECDICT](https://github.com/skywind3000/ECDICT) (MIT)；词根词缀与词源来自 [OpenEtymology](https://github.com/openetymology/OpenEtymology) (CC BY-SA 4.0)；易混词辨析（82 组）来自 [Lexkite confused-words-dataset](https://github.com/lexkiteapp/confused-words-dataset) (CC BY 4.0)。
-- **核心依赖致谢**：[ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)、[PDF.js](https://github.com/mozilla/pdf.js)、[Dexie.js](https://github.com/dexie/Dexie.js)、[Workbox](https://github.com/GoogleChrome/workbox)。
-- **社区致谢**：[LINUX DO](https://linux.do) 社区。
-- **开源协议**：本仓库应用源码采用 [MIT License](LICENSE) 开源。
-- **版权与合规声明**：Releases 数据包中的真题原卷、音频与解析版权仍归原权利人所有，仅供个人学习参考，不包含在 MIT 开源授权内；公开部署或二次分发前请取得相应授权。
+所有做题记录、手写笔迹、生词进度与 AI 学习者档案默认保存在本机浏览器的 `IndexedDB` 中，可在「设置」页一键导出/导入完整备份文件；若连接了自建后端服务，登录个人账号即可在自己的多台设备间同步记录。
+</details>
+
+## 开源数据、致谢与法律声明
+
+- **开源数据致谢**：词典构建脚本支持接入开源词典 [ECDICT](https://github.com/skywind3000/ECDICT) (MIT)、词源库 [OpenEtymology](https://github.com/openetymology/OpenEtymology) (CC BY-SA 4.0) 与易混词数据集 [Lexkite confused-words-dataset](https://github.com/lexkiteapp/confused-words-dataset) (CC BY 4.0)。
+- **核心依赖致谢**：[ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)、[PDF.js](https://github.com/mozilla/pdf.js)、[Dexie.js](https://github.com/dexie/Dexie.js)、[perfect-freehand](https://github.com/steveruizok/perfect-freehand)、[Workbox](https://github.com/GoogleChrome/workbox)。
+- **社区致谢**：感谢 [LINUX DO](https://linux.do) 社区友友们的反馈与建议。
+- **软件开源协议**：本仓库中的原创软件源代码采用 [MIT License](LICENSE) 开源。
+- **知识产权与免责声明**：IELTS（雅思）、Cambridge（剑桥）、CET 等相关名称及商标均归其各自权利人所有，本项目与上述机构无任何隶属、合作或官方授权关系。本仓库不包含任何受版权保护的试题、出版物内容或音频资源；用户在本机自行导入的任何资料，其版权均归原权利人所有，仅限个人本机合法学习研究使用，因用户不当传播第三方版权内容所产生的一切法律责任由用户自行承担。
+
+<div align="right"><a href="#readme-top">↑ 回到顶部</a></div>
+
+## Star 历史
+
+<a href="https://star-history.com/#luohui1/CETPath&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=luohui1/CETPath&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=luohui1/CETPath&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=luohui1/CETPath&type=Date" />
+  </picture>
+</a>
 
 <div align="right"><a href="#readme-top">↑ 回到顶部</a></div>

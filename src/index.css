@@ -146,11 +146,11 @@ button:disabled {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-/* 长按出译文的那一句：整句很淡的黄底（正片叠底，字照样清楚） */
+/* 译句、查词译整句的那一句：同行无缝连成一条温和荧光黄底（正片叠底，字迹与生词下划线照样清晰） */
 .w.pw.is-sent {
-  background: rgba(255, 222, 120, 0.34);
+  background: rgba(255, 218, 88, 0.42);
   mix-blend-mode: multiply;
-  border-radius: 1px;
+  border-radius: 1.5px;
 }
 /* 卷面上的小按钮（题号、空位、便签）：触屏时热区至少 40×40，看起来还是原来大小 */
 .hit40 {
@@ -230,14 +230,14 @@ button:disabled {
   animation: pop-in 160ms var(--ease-out);
 }
 
-/* 展开收起：高度带一点回弹（阻尼） */
+/* 展开收起：指数平滑减速 */
 .fold {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 0.55s cubic-bezier(0.3, 1.2, 0.45, 1),
-    opacity 0.3s var(--ease-out);
+    grid-template-rows 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s var(--ease-out);
 }
 .fold[data-open="true"] {
   grid-template-rows: 1fr;
@@ -333,16 +333,20 @@ button:disabled {
 :root {
   --memdb-h: 0px;
 }
-html.yz-memdb {
+html.yz-memdb,
+html.yz-preview {
   --memdb-h: 32px;
 }
-html.yz-memdb body {
+html.yz-memdb body,
+html.yz-preview body {
   padding-top: var(--memdb-h);
 }
-html.yz-memdb .h-dvh {
+html.yz-memdb .h-dvh,
+html.yz-preview .h-dvh {
   height: calc(100dvh - var(--memdb-h));
 }
-html.yz-memdb .min-h-dvh {
+html.yz-memdb .min-h-dvh,
+html.yz-preview .min-h-dvh {
   min-height: calc(100dvh - var(--memdb-h));
 }
 
@@ -397,3 +401,128 @@ html.yz-memdb .min-h-dvh {
 @keyframes welcome-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
 .welcome-float { animation: welcome-float 7s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .welcome-float { animation: none; } }
+
+/* ==================== 2.5D 触感图解画布与磨砂词尺 ==================== */
+.yz-stage-25d {
+  background-color: #f1f5f9;
+  background-image: radial-gradient(rgba(100, 116, 139, 0.22) 1px, transparent 1px);
+  background-size: 16px 16px;
+  box-shadow: inset 0 1.5px 5px rgba(15, 23, 42, 0.05);
+}
+
+.yz-keycap {
+  position: relative;
+  border-radius: 12px;
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 120ms ease;
+}
+.yz-keycap:active {
+  transform: translateY(1.5px);
+}
+
+.yz-tile-blue {
+  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px #93c5fd,
+    0 3px 0 #3b82f6,
+    0 6px 14px -4px rgba(37, 99, 235, 0.16);
+}
+
+.yz-tile-coral {
+  background: linear-gradient(180deg, #ffffff 0%, #fff1f2 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px #fda4af,
+    0 3px 0 #f43f5e,
+    0 6px 14px -4px rgba(225, 29, 72, 0.16);
+}
+
+.yz-tile-emerald {
+  background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px #6ee7b7,
+    0 3px 0 #10b981,
+    0 6px 14px -4px rgba(5, 150, 105, 0.16);
+}
+
+.yz-tile-violet {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f3ff 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px #c4b5fd,
+    0 2.5px 0 #8b5cf6,
+    0 6px 14px -4px rgba(124, 58, 237, 0.14);
+}
+
+.yz-tile-amber {
+  background: linear-gradient(180deg, #ffffff 0%, #fffbeb 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px #fcd34d,
+    0 2.5px 0 #f59e0b,
+    0 6px 14px -4px rgba(217, 119, 6, 0.14);
+}
+
+.yz-tile-slate {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px #cbd5e1,
+    0 2.5px 0 #94a3b8,
+    0 5px 12px -4px rgba(15, 23, 42, 0.1);
+}
+
+/* 2.5D 半透明青玉磨砂词尺条 */
+.yz-ruler-strip {
+  background: linear-gradient(180deg, rgba(209, 250, 229, 0.72) 0%, rgba(167, 243, 208, 0.58) 100%);
+  backdrop-filter: blur(6px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 0 0 1px rgba(52, 211, 153, 0.48),
+    0 2px 0 rgba(16, 185, 129, 0.35);
+  transition: transform 100ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.yz-ruler-strip:hover {
+  background: linear-gradient(180deg, rgba(167, 243, 208, 0.82) 0%, rgba(110, 231, 183, 0.65) 100%);
+}
+.yz-ruler-strip:active {
+  transform: translateY(1px);
+}
+
+/* 2.5D 红点标记键 */
+.yz-mark-dot-on {
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 2px 0 #be123c,
+    0 4px 10px -2px rgba(225, 29, 72, 0.35);
+}
+
+/* 瞬猜词尺：动画与键盘快捷键徽章 */
+.shutter-in {
+  animation: shutter-in 120ms var(--ease-out) both;
+}
+@keyframes shutter-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shutter-in { animation: none; }
+}
+.kbd {
+  display: inline-flex;
+  min-width: 1.5em;
+  height: 1.5em;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-control);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #fff;
+  padding: 0 0.35em;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink-500);
+}

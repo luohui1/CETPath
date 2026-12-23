@@ -1,12 +1,20 @@
+import { PAPER_DATA_VER } from "./trans";
+
 /** 试卷数据格式，详见 docs/试卷数据格式.md */
-export type ExamId = "kaoyan1" | "kaoyan2" | "cet4" | "cet6";
+export type ExamId = "kaoyan1" | "kaoyan2" | "cet4" | "cet6" | "ielts-a" | "ielts-gt";
 
 export const EXAMS: { id: ExamId; name: string; short: string }[] = [
-  { id: "kaoyan1", name: "考研英语一", short: "英语一" },
-  { id: "kaoyan2", name: "考研英语二", short: "英语二" },
+  { id: "ielts-a", name: "雅思（A类学术）", short: "雅思 A" },
+  { id: "ielts-gt", name: "雅思（G类培训）", short: "雅思 G" },
   { id: "cet4", name: "大学英语四级", short: "四级" },
   { id: "cet6", name: "大学英语六级", short: "六级" },
+  { id: "kaoyan1", name: "考研英语一", short: "英语一" },
+  { id: "kaoyan2", name: "考研英语二", short: "英语二" },
 ];
+
+export function isIeltsExam(exam?: string | null): exam is "ielts-a" | "ielts-gt" {
+  return exam === "ielts-a" || exam === "ielts-gt";
+}
 
 export interface PaperIndexItem {
   id: string;
@@ -190,7 +198,10 @@ export const peekPaperIndex = () => indexLoaded;
 export function loadPaperIndex(): Promise<PaperIndexItem[]> {
   if (!indexPromise) {
     indexPromise = fetch("/papers/index.json").then(async (r) => {
+      if (r.status === 404) return (indexLoaded = []);
       if (!r.ok) throw new Error(`加载试卷目录失败：${r.status}`);
+      const ct = r.headers.get("content-type") || "";
+      if (ct.includes("text/html")) return (indexLoaded = []);
       return (indexLoaded = await r.json());
     });
     indexPromise.catch(() => (indexPromise = null));
@@ -253,6 +264,25 @@ function applyExplain(paper: Paper, ex: ExplainFile) {
     }
 }
 
+/** 早期扫描二值化压缩页已修复的试卷：运行时给 PDF 地址加 ?v=2，绕过浏览器与 SW 的旧文件缓存 */
+export const SQUISH_FIXED_PDFS = new Set([
+  "cet6-2017-06-1",
+  "cet6-2017-06-2",
+  "cet6-2017-06-3",
+  "cet6-2017-12-1",
+  "cet6-2017-12-2",
+  "cet6-2017-12-3",
+  "cet6-2018-06-1",
+  "cet6-2018-06-2",
+  "cet6-2018-06-3",
+  "cet6-2019-06-1",
+  "cet6-2019-06-2",
+  "cet6-2019-06-3",
+  "cet6-2019-12-1",
+  "cet6-2019-12-3",
+  "cet6-2020-09-1",
+]);
+
 const paperCache = new Map<string, Promise<Paper>>();
 const paperLoaded = new Map<string, Paper>();
 
@@ -263,12 +293,19 @@ export const peekPaper = (id: string) => paperLoaded.get(id);
 export function loadPaper(id: string): Promise<Paper> {
   if (!paperCache.has(id)) {
     // 解析层可能没有（还没整理过），拿不到就用试卷里自带的
-    const explain = fetch(`/papers/explain/${encodeURIComponent(id)}.json`)
+    const explain = fetch(`/papers/explain/${encodeURIComponent(id)}.json?v=${PAPER_DATA_VER}`)
       .then((r) => (r.ok ? (r.json() as Promise<ExplainFile>) : null))
       .catch(() => null);
-    const p = fetch(`/papers/${encodeURIComponent(id)}.json`).then(async (r) => {
+    const p = fetch(`/papers/${encodeURIComponent(id)}.json?v=${PAPER_DATA_VER}`).then(async (r) => {
       if (!r.ok) throw new Error(r.status === 404 ? "没有找到这套试卷" : `加载试卷失败：${r.status}`);
       const paper = (await r.json()) as Paper;
+      if (SQUISH_FIXED_PDFS.has(paper.id) && paper.pdf?.src && !paper.pdf.src.includes("?")) {
+        paper.pdf = { ...paper.pdf, src: `${paper.pdf.src}?v=2` };
+      }
+      if (paper.pdf?.words) {
+        const baseWords = paper.pdf.words.split("?")[0];
+        paper.pdf = { ...paper.pdf, words: `${baseWords}?v=${PAPER_DATA_VER}` };
+      }
       const ex = await explain;
       if (ex) applyExplain(paper, ex);
       paperLoaded.set(id, paper);

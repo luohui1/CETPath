@@ -6,13 +6,13 @@ import type { Grade } from "ts-fsrs";
 import { db, type CardRow } from "@/lib/db";
 import { getRoots, type RootInfo } from "@/lib/roots";
 import { RootLine } from "@/components/RootLine";
-import { getEntry, loadBookMeta, phonetic, TAG_LABELS, translationLines, type BookInfo, type DictEntry } from "@/lib/dict";
+import { coreLines, getEntry, loadBookMeta, phonetic, TAG_LABELS, translationLines, type BookInfo, type DictEntry } from "@/lib/dict";
 import { buildQueue, LEVELS, memoryLevel, pendingCounts, previewIntervals, Rating, retrievability, reviewWord, State, type QueueItem } from "@/lib/learning";
 import { useMemory } from "@/lib/rootFamilies";
 import { phrasesOf } from "@/lib/phrases";
 import { passesDone, passNames, todayWords } from "@/lib/passes";
 import { LevelMeter, MemoryTree } from "@/components/MemoryTree";
-import { getSettings, setSetting, useSettings, type ReviewMode } from "@/lib/settings";
+import { getSettings, setSetting, useSettings, type MemoryMethod, type ReviewMode } from "@/lib/settings";
 import { speak } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import { useCachedLiveQuery } from "@/lib/live";
@@ -25,6 +25,10 @@ import { PixelIcon } from "@/components/PixelIcon";
 import { Stamp } from "@/components/paper-ui";
 import { SpellCard } from "@/review/SpellCard";
 import { WordContext } from "@/review/WordContext";
+import { ShutterSession } from "@/review/ShutterSession";
+import { fragileExtra, shutterQuota } from "@/review/shutter";
+import { MethodPicker, ShutterStart } from "@/review/ShutterStart";
+import { getExamExample, type ExamExample } from "@/lib/wordQuiz";
 
 const MODES: { value: ReviewMode; label: string }[] = [
   { value: "recognize", label: "认读" },
@@ -75,9 +79,12 @@ interface SessionStats {
   again: number;
 }
 
-function StartScreen({ onStart }: { onStart: () => void }) {
+function StartScreen({ onStart }: { onStart: (method: MemoryMethod) => void }) {
   const settings = useSettings();
-  const counts = useCachedLiveQuery("pending", () => pendingCounts(), [settings.dailyNew, settings.activeBook]);
+  const method = settings.memoryMethod;
+  const daily = method === "shutter" ? shutterQuota(settings) : settings.dailyNew;
+  const counts = useCachedLiveQuery(`pending-${method}`, () => pendingCounts(daily), [daily, settings.activeBook]);
+  const fragile = useLiveQuery(() => (method === "shutter" ? fragileExtra().then((a) => a.length) : 0), [method]) ?? 0;
   const vocabCount = useCachedLiveQuery("vocab-count", () => db.vocab.count());
   const cards = useCachedLiveQuery("cards", () => db.cards.toArray());
   const [books, setBooks] = useState<BookInfo[]>([]);
@@ -96,7 +103,7 @@ function StartScreen({ onStart }: { onStart: () => void }) {
     <div className="space-y-5">
       <WordsTabs />
       <PageHeader
-        title="背单词"
+        title="单词秘境"
         actions={
           <>
             <Link to="/roots">
@@ -110,35 +117,51 @@ function StartScreen({ onStart }: { onStart: () => void }) {
       />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="card card-raised p-5 lg:p-7">
-          <div className="flex items-end gap-2">
-            <span className="num text-[56px] leading-[0.9] tracking-[-0.02em]">{total}</span>
-            <span className="mb-1 text-[15px] text-[var(--ink-700)]">个词要背</span>
-          </div>
-          <p className="mt-2 text-[14px] text-[var(--ink-500)]">
-            复习 <span className="num text-[var(--ink-700)]">{counts.dueReviews}</span> · 新词 <span className="num text-[var(--ink-700)]">{counts.newLeft}</span>
-            {source && ` · ${source}`}
-            {doneToday > 0 && (
-              <>
-                {" "}
-                · 今天已背 <span className="num text-[var(--ink-700)]">{doneToday}</span>
-              </>
-            )}
-          </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            {noSource ? (
-              <Link to="/books">
-                <Button variant="primary" size="lg">
-                  <PixelIcon name="books" size={20} accent="none" /> 先选一本词书
-                </Button>
-              </Link>
+          <MethodPicker value={method} onChange={(v) => void setSetting("memoryMethod", v)} />
+          <div className="mt-6 border-t border-[var(--line-soft)] pt-5">
+            {method === "shutter" ? (
+              <ShutterStart total={total + fragile} noSource={noSource} onStart={() => onStart("shutter")} />
             ) : (
               <>
-                <Tip label={settings.reviewMode === "recognize" ? "快捷键：1 不认识 · 2 模糊 · 3 认识 · 空格 下一个 · V 发音" : "回车核对 · 一次拼对算认识，错过算模糊，看答案算不认识"} side="top">
-                  <Button variant="primary" size="lg" onClick={onStart} disabled={total === 0}>
-                    {total === 0 ? "今天的任务完成了" : `开始背（${total}）`}
-                  </Button>
-                </Tip>
-                <Segmented label="复习方式" value={settings.reviewMode} options={MODES} onChange={(v) => void setSetting("reviewMode", v)} />
+                <div className="flex items-end gap-2">
+                  <span className="num text-[56px] leading-[0.9] tracking-[-0.02em]">{total}</span>
+                  <span className="mb-1 text-[15px] text-[var(--ink-700)]">个词要背</span>
+                </div>
+                <p className="mt-2 text-[14px] text-[var(--ink-500)]">
+                  复习 <span className="num text-[var(--ink-700)]">{counts.dueReviews}</span> · 新词 <span className="num text-[var(--ink-700)]">{counts.newLeft}</span>
+                  {source && ` · ${source}`}
+                  {doneToday > 0 && (
+                    <>
+                      {" "}
+                      · 今天已背 <span className="num text-[var(--ink-700)]">{doneToday}</span>
+                    </>
+                  )}
+                </p>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  {noSource ? (
+                    <Link to="/books">
+                      <Button variant="primary" size="lg">
+                        <PixelIcon name="books" size={20} accent="none" /> 先选一本词书
+                      </Button>
+                    </Link>
+                  ) : (
+                    <>
+                      <Tip
+                        label={
+                          settings.reviewMode === "recognize"
+                            ? "快捷键：1 不认识 · 2 模糊 · 3 认识 · 空格 下一个 · V 发音"
+                            : "回车核对 · 一次拼对算认识，错过算模糊，看答案算不认识"
+                        }
+                        side="top"
+                      >
+                        <Button variant="primary" size="lg" onClick={() => onStart("flash")} disabled={total === 0}>
+                          {total === 0 ? "今天的任务完成了" : `开始背词（${total}）`}
+                        </Button>
+                      </Tip>
+                      <Segmented label="复习方式" value={settings.reviewMode} options={MODES} onChange={(v) => void setSetting("reviewMode", v)} />
+                    </>
+                  )}
+                </div>
               </>
             )}
           </div>
@@ -161,8 +184,8 @@ function MemoryCard({ cards }: { cards: CardRow[] }) {
   start.setHours(24, 0, 0, 0);
   const tomorrow = learned.filter((c) => c.due >= start.getTime() && c.due < start.getTime() + 86_400_000).length;
   return (
-    <div className="card p-5 lg:p-6">
-      <h2 className="t-h2">记忆</h2>
+    <div className="card self-start p-5 lg:p-6">
+      <h2 className="t-h2">记忆分布</h2>
       {learned.length ? (
         <>
           <div className="mt-3 flex items-end gap-6">
@@ -196,7 +219,24 @@ function MemoryCard({ cards }: { cards: CardRow[] }) {
           </p>
         </>
       ) : (
-        <p className="well mt-4 py-8 text-center text-[13px] text-[var(--ink-500)]">开始背词后，这里显示记得多牢</p>
+        <div className="mt-4 space-y-4">
+          <div className="flex h-2.5 gap-1 overflow-hidden rounded-full bg-[var(--paper-100)] p-0.5">
+            {levels.map(({ lv }) => (
+              <span key={lv} className="h-full flex-1 rounded-full bg-[var(--paper-200)]" />
+            ))}
+          </div>
+          <ul className="grid grid-cols-5 text-center">
+            {levels.map(({ lv }) => (
+              <li key={lv} title={LEVELS[lv].hint}>
+                <div className="num text-[14px] text-[var(--ink-300)]">0</div>
+                <div className="text-[11.5px] text-[var(--ink-500)]">{LEVELS[lv].label}</div>
+              </li>
+            ))}
+          </ul>
+          <p className="rounded-[10px] bg-[var(--paper-50)] px-3 py-2.5 text-[12.5px] leading-[1.6] text-[var(--ink-500)] ring-1 ring-[var(--line-soft)]">
+            开始背词后，FSRS 会按你的回忆反应自动计算每颗词的留存率与最佳复习时间。
+          </p>
+        </div>
       )}
     </div>
   );
@@ -232,7 +272,7 @@ function Passes() {
             </Button>
           </Link>
           <Link to="/review/digest">
-            <Button disabled={!count}>单词速览</Button>
+            <Button variant="secondary">词表自检</Button>
           </Link>
         </div>
       </div>
@@ -346,6 +386,7 @@ export function ReviewPage() {
   const [entry, setEntry] = useState<DictEntry | null | undefined>(undefined);
   const [roots, setRoots] = useState<RootInfo | null>(null);
   const [phrase, setPhrase] = useState<string | null>(null);
+  const [examEx, setExamEx] = useState<ExamExample | null>(null);
   // 提示阶梯：0 没提示；1 给拆法（pre · dict）或一个短语；2 再给每块的意思
   const [hint, setHint] = useState(0);
   const memory = useMemory();
@@ -356,7 +397,8 @@ export function ReviewPage() {
   const [started, setStarted] = useState(false);
   // 这一轮怎么考：开始时定下来，中途改设置不影响
   const [mode, setMode] = useState<ReviewMode>("recognize");
-  const spelling = mode !== "recognize";
+  const [method, setMethod] = useState<MemoryMethod>("flash");
+  const spelling = mode === "spell" || mode === "dictation";
 
   const item = queue?.[idx];
   const sources = useLiveQuery(async () => (item ? ((await db.vocab.get(item.word))?.sources ?? []) : []), [item?.word]);
@@ -365,34 +407,41 @@ export function ReviewPage() {
     setStarted(true);
     setMode((await getSettings()).reviewMode);
     setQueue(null);
-    const q = await buildQueue(extraNew);
-    setQueue(q);
+    setQueue(await buildQueue(extraNew));
     setIdx(0);
     setPhase("front");
     setGrade(null);
   }, []);
 
-  // 载入当前词的释义和卡片，并预取下一个词
+  // 载入当前词的释义、词根、精选真题例句和卡片，并预取下一个词
   useEffect(() => {
     if (!item) return;
     let cancelled = false;
     setEntry(undefined);
     setRoots(null);
     setPhrase(null);
+    setExamEx(null);
     setHint(0);
-    Promise.all([getEntry(item.word), db.cards.get(item.word), getRoots(item.word), phrasesOf(item.word, 1).catch(() => [])]).then(([e, c, r, ph]) => {
+    Promise.all([
+      getEntry(item.word),
+      db.cards.get(item.word),
+      getRoots(item.word),
+      phrasesOf(item.word, 1).catch(() => []),
+      getExamExample(item.word),
+    ]).then(([e, c, r, ph, ex]) => {
       if (cancelled) return;
       setEntry(e ?? null);
       setRoots(r);
       setPhrase(ph[0]?.phrase ?? null);
+      setExamEx(ex);
       setCard(c);
-      // 拼写不自动读（读了就等于告诉你怎么拼）；听写由拼写卡自己读
       if (e && settings.autoSpeak && !spelling) speak(e.w);
     });
     const next = queue?.[idx + 1];
     if (next) {
       void getEntry(next.word);
       void getRoots(next.word);
+      void getExamExample(next.word);
     }
     return () => {
       cancelled = true;
@@ -412,12 +461,9 @@ export function ReviewPage() {
     setBusy(true);
     const updated = await reviewWord(item, grade);
     setStats((s) => ({ done: s.done + 1, fresh: s.fresh + (item.isNew ? 1 : 0), again: s.again + (grade === Rating.Again ? 1 : 0) }));
-    // 短期内还要再看的词（学习步骤），插回本轮队列稍后的位置
-    let q = queue;
     if (updated.due - Date.now() < 20 * 60_000) {
-      q = [...queue];
-      const again: QueueItem = { ...item, isNew: false };
-      q.splice(Math.min(q.length, idx + 5), 0, again);
+      const q = [...queue];
+      q.splice(Math.min(q.length, idx + 5), 0, { ...item, isNew: false });
       setQueue(q);
     }
     setIdx(idx + 1);
@@ -431,7 +477,7 @@ export function ReviewPage() {
       if (!item || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "v" || e.key === "V") speak(item.word);
       if ((e.key === "h" || e.key === "H") && phase === "front" && !spelling) setHint((h) => Math.min(2, h + 1));
-      if (phase === "front" && spelling) return; // 拼写、听写靠拼对拼错评分
+      if (phase === "front" && spelling) return;
       if (phase === "front") {
         if (e.key === "1") rate(Rating.Again);
         if (e.key === "2") rate(Rating.Hard);
@@ -448,7 +494,17 @@ export function ReviewPage() {
     return () => removeEventListener("keydown", onKey);
   });
 
-  if (!started) return <StartScreen onStart={() => start(extra)} />;
+  if (!started)
+    return (
+      <StartScreen
+        onStart={(m) => {
+          setMethod(m);
+          if (m === "shutter") setStarted(true);
+          else void start(extra);
+        }}
+      />
+    );
+  if (method === "shutter") return <ShutterSession onExit={() => setStarted(false)} />;
   if (!queue) return <LoadingBlock text="正在准备单词…" />;
   if (!item) {
     return (
@@ -465,6 +521,15 @@ export function ReviewPage() {
 
   const progress = idx / queue.length;
   const gradeInfo = GRADES.find((g) => g.grade === grade) ?? (grade === Rating.Easy ? { label: "太简单" } : null);
+  const activeExample: ExamExample | null =
+    sources && sources.length > 0
+      ? {
+          s: sources[0].sentence,
+          z: examEx && examEx.s === sources[0].sentence ? examEx.z : "",
+          p: sources[0].paperTitle,
+          f: item.word,
+        }
+      : examEx;
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-xl flex-col">
@@ -481,7 +546,7 @@ export function ReviewPage() {
       </div>
 
       {/* 拼写、听写的输入框放在上半屏，平板弹出键盘也不会被挡住 */}
-      <div className={cn("flex flex-1 flex-col py-8", spelling && phase === "front" ? "justify-start pt-[min(10vh,72px)]" : "justify-center")}>
+      <div className={cn("flex flex-1 flex-col py-6", spelling && phase === "front" ? "justify-start pt-[min(10vh,72px)]" : "justify-center")}>
         {spelling && phase === "front" ? (
           <SpellCard
             word={item.word}
@@ -493,7 +558,7 @@ export function ReviewPage() {
             }}
           />
         ) : (
-          /* 单词卡：一张抬起的白纸，大字衬线英文 + 音标 + 发音 */
+          /* 单词卡：一张抬起的白纸，大字衬线英文 + 音标 + 发音，看单词直接想意思 */
           <div className="card card-raised relative px-6 pt-8 pb-7 text-center [container-type:inline-size]">
             {item.isNew && <span className="tag-paper absolute top-4 left-4">新词</span>}
             {/* 长词按屏宽缩字号，手机上也不在词中间断行 */}
@@ -511,11 +576,11 @@ export function ReviewPage() {
           </div>
         )}
 
-        {/* 真题原句：认读的正面也显示，用语境帮助回忆；翻到背面后和其余原句一起列出 */}
-        {!spelling && phase === "front" && sources && sources.length > 0 && (
+        {/* 真题原句：正面也显示（优先个人生词原句，无则用全库精选真题句），在真实语境里回忆词义 */}
+        {!spelling && phase === "front" && activeExample?.s && (
           <div className="well mt-4 px-4 py-3">
-            <HighlightSentence sentence={sources[0].sentence} word={item.word} className="serif text-[15px] leading-relaxed" />
-            <div className="mt-1 text-[13px] text-[var(--ink-500)]">—— {sources[0].paperTitle}</div>
+            <HighlightSentence sentence={activeExample.s} word={activeExample.f || item.word} className="serif text-[15px] leading-relaxed" />
+            {activeExample.p && <div className="mt-1 text-[13px] text-[var(--ink-500)]">—— {activeExample.p}</div>}
           </div>
         )}
 
@@ -533,14 +598,50 @@ export function ReviewPage() {
                     ))}
                   </div>
                 )}
-                <DefinitionLines lines={translationLines(entry)} />
+                {entry.k ? (
+                  <div className="space-y-2.5">
+                    <div className="rounded-[10px] bg-[var(--paper-50)] px-3.5 py-3 shadow-[inset_0_0_0_1px_var(--blue-line)]">
+                      <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[12px]">
+                        <span className="rounded-[4px] bg-[var(--blue-tint)] px-1.5 py-[1px] font-semibold text-[var(--blue)]">
+                          {entry.ctx ? "语境释义 · 常见释义" : "真题常见释义"}
+                        </span>
+                        {entry.n ? <span className="text-[var(--ink-500)]">考过 {entry.n} 套真题</span> : null}
+                      </div>
+                      <DefinitionLines lines={coreLines(entry, 3)} />
+                    </div>
+                    {translationLines(entry).length > 1 && (
+                      <details key={item.word} className="group text-[13px]">
+                        <summary className="cursor-pointer list-none text-[var(--ink-500)] select-none hover:text-[var(--ink)] [&::-webkit-details-marker]:hidden">
+                          <span className="group-open:hidden">展开更多词典义项 ▾</span>
+                          <span className="hidden group-open:inline">收起更多词典义项 ▴</span>
+                        </summary>
+                        <div className="mt-2 rounded-[10px] bg-[var(--paper-50)] px-3.5 py-2.5">
+                          <DefinitionLines lines={translationLines(entry)} className="[&_dd]:text-[14.5px] [&_dd]:text-[var(--ink-700)]" />
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                ) : (
+                  <DefinitionLines lines={coreLines(entry, 3)} />
+                )}
                 <MemoryLine card={card} next={grade !== null && intervals ? intervals[grade] : null} />
                 {roots && <RootLine info={roots} />}
                 <MemoryTree word={item.word} memory={memory} compact hideFormula />
                 <Forms entry={entry} />
               </div>
             )}
-            <WordContext word={item.word} sources={sources ?? []} />
+            {sources && sources.length > 0 && sources.some((s) => s.sentence) ? (
+              <WordContext word={item.word} sources={sources} entry={entry} />
+            ) : activeExample?.s ? (
+              <div className="mt-4 border-t border-[var(--line-soft)] pt-3.5">
+                <div className="mb-1.5 text-[12px] font-semibold text-[var(--ink-500)]">历年真题原句语境</div>
+                <div className="rounded-[10px] bg-[var(--paper-50)] px-3.5 py-2.5 ring-1 ring-[var(--line-soft)]">
+                  <HighlightSentence sentence={activeExample.s} word={activeExample.f || item.word} className="serif text-[15px] leading-[1.65] text-[var(--ink)]" />
+                  {activeExample.z && <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--ink-700)]">{activeExample.z}</p>}
+                  {activeExample.p && <div className="mt-1 text-[12px] text-[var(--ink-500)]">—— {activeExample.p}</div>}
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

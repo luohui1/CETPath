@@ -1,7 +1,9 @@
 import Dexie, { type EntityTable } from "dexie";
 import { IDBKeyRange as fakeIDBKeyRange, indexedDB as fakeIndexedDB } from "fake-indexeddb";
 import type { State } from "ts-fsrs";
+import { ACTIVE_ACCOUNT, DB_NAME, GUEST_DB_NAME } from "./account";
 import type { DictEntry } from "./dict";
+import type { IeltsAttemptRow, IeltsMasteryRow, IeltsRecordingRow, IeltsSpeakingRow } from "../ielts/types";
 import type { SectionKind } from "./papers";
 import type { SyntaxEntry } from "./syntax";
 
@@ -11,6 +13,8 @@ export interface VocabSource {
   paperTitle: string;
   sentence: string;
   addedAt: number;
+  /** 加入生词本时该词在这句真题里的具体语境考义（如 "vt. 应对，处理"） */
+  sense?: string;
   /** 出处句的译文：卷子的译文层里没有时让模型翻的，存下来下次不用再翻 */
   zh?: string;
 }
@@ -43,6 +47,8 @@ export interface CardRow {
   lapses: number;
   state: State;
   last_review?: number;
+  fragility?: number; // 瞬猜词尺里揭开看中文的次数，越大越容易忘，隔 7 / 14 天再补一次
+  known?: boolean; // 瞬猜词尺里第一次见就标熟：以后不再排进背词
 }
 
 export interface ReviewLogRow {
@@ -112,6 +118,7 @@ export interface MarkRow {
   size?: number; // 手写笔粗细；荧光笔笔迹是色带宽度
   shape?: "line"; // 按住拉直的直线（两个点）
   pressure?: boolean; // 手写：是否带真实压感（手写笔），否则模拟
+  nib?: "gel" | "pencil" | "marker"; // 手写笔形，不写是钢笔
   rects?: [number, number, number, number][]; // 高亮、下划线：每行一个框
   text?: string; // 高亮、下划线：选中的原文
   at?: [number, number]; // 便签位置
@@ -131,13 +138,16 @@ export interface MemoryRow {
 }
 
 /** AI 助教的一段对话：问的哪句（可带点的词）和来回的消息；AI 助教页列出历史 */
-/** 解题思路库：从解析的"信号"、Agent 的回答里收进来的，或者自己写的做题方法（2026-11-22） */
+/** 解题思路库：从解析的"信号"、Agent 的回答、卷面长难句收进来的，或者自己写的做题方法与长难句（2026-11-22，2026-11-28 扩充长难句） */
 export interface MethodRow {
   id: string;
   text: string;
-  kind?: string; // 题型：细节、推理、主旨、听力……没有就算"通用"
-  from: "explain" | "agent" | "mine";
-  source?: { paperId: string; paperTitle: string; questionId?: string; number?: number };
+  kind?: string; // 题型：细节、推理、主旨、听力……或"长难句"；没有就算"通用"
+  from: "explain" | "agent" | "mine" | "syntax";
+  sentence?: string; // 长难句英文原句
+  translation?: string; // 中文译文
+  syntax?: SyntaxEntry; // 结构化成分拆解（主干/修饰色块）
+  source?: { paperId: string; paperTitle: string; questionId?: string; number?: number; sentence?: string };
   createdAt: number;
   updatedAt: number;
 }
@@ -153,8 +163,8 @@ export interface AiSyntaxRow {
 }
 
 export interface ChatRow {
-  id: string; // 句子键 + 词
-  ctx: { paper?: string; sentence: string; question?: string; word?: string; syntax?: unknown; review?: string; reviewReady?: boolean };
+  id: string; // 句子键 + 词，或场景会话 id
+  ctx: import("./agent").AgentContext;
   messages: import("./agent").ChatMsg[];
   updatedAt: number;
 }
@@ -182,7 +192,7 @@ if (memoryDb && typeof structuredClone === "undefined") {
   (globalThis as { structuredClone?: unknown }).structuredClone = (v: unknown) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 }
 
-export const db = new Dexie("yingyu-zhidao", memoryDb ? { indexedDB: fakeIndexedDB, IDBKeyRange: fakeIDBKeyRange } : undefined) as Dexie & {
+type AppDb = Dexie & {
   vocab: EntityTable<VocabItem, "word">;
   cards: EntityTable<CardRow, "word">;
   logs: EntityTable<ReviewLogRow, "id">;
@@ -195,40 +205,67 @@ export const db = new Dexie("yingyu-zhidao", memoryDb ? { indexedDB: fakeIndexed
   chats: EntityTable<ChatRow, "id">;
   methods: EntityTable<MethodRow, "id">;
   aiSyntax: EntityTable<AiSyntaxRow, "id">;
+  ieltsAttempts: EntityTable<IeltsAttemptRow, "id">;
+  ieltsMastery: EntityTable<IeltsMasteryRow, "id">;
+  ieltsSpeaking: EntityTable<IeltsSpeakingRow, "id">;
+  ieltsRecordings: EntityTable<IeltsRecordingRow, "id">;
 };
 
-db.version(1).stores({
-  vocab: "word, addedAt",
-  cards: "word, due, state, origin, bookId",
-  logs: "++id, word, day, reviewedAt",
-  attempts: "paperId, updatedAt",
-  days: "day",
-  settings: "key",
-});
+function applySchema(instance: Dexie) {
+  instance.version(1).stores({
+    vocab: "word, addedAt",
+    cards: "word, due, state, origin, bookId",
+    logs: "++id, word, day, reviewedAt",
+    attempts: "paperId, updatedAt",
+    days: "day",
+    settings: "key",
+  });
 
-db.version(2).stores({
-  marks: "id, paperId, [paperId+page]",
-});
+  instance.version(2).stores({
+    marks: "id, paperId, [paperId+page]",
+  });
 
-db.version(3).stores({
-  mastery: "id, paperId, kind, firstWrongAt, retiredAt",
-});
+  instance.version(3).stores({
+    mastery: "id, paperId, kind, firstWrongAt, retiredAt",
+  });
 
-db.version(4).stores({
-  memory: "++id, kind, updatedAt",
-});
+  instance.version(4).stores({
+    memory: "++id, kind, updatedAt",
+  });
 
-db.version(5).stores({
-  chats: "id, updatedAt",
-});
+  instance.version(5).stores({
+    chats: "id, updatedAt",
+  });
 
-db.version(6).stores({
-  methods: "id, updatedAt, kind",
-});
+  instance.version(6).stores({
+    methods: "id, updatedAt, kind",
+  });
 
-db.version(7).stores({
-  aiSyntax: "id, paperId",
-});
+  instance.version(7).stores({
+    aiSyntax: "id, paperId",
+  });
+
+  instance.version(8).stores({
+    ieltsAttempts: "id, paperId, exam, scope, mode, updatedAt, submittedAt",
+    ieltsMastery: "id, paperId, skill, qtype, firstWrongAt, retiredAt",
+    ieltsSpeaking: "id, updatedAt",
+    ieltsRecordings: "id, qid, createdAt",
+  });
+}
+
+export function openNamedDb(name: string): AppDb {
+  const inst = new Dexie(name, memoryDb ? { indexedDB: fakeIndexedDB, IDBKeyRange: fakeIDBKeyRange } : undefined) as AppDb;
+  applySchema(inst);
+  return inst;
+}
+
+export const db: AppDb = openNamedDb(DB_NAME);
+
+/** 登录状态下只读访问本机访客库（用于提示并经用户确认后认领合并访客记录） */
+export function openGuestDb(): AppDb | null {
+  if (!ACTIVE_ACCOUNT || memoryDb) return null;
+  return openNamedDb(GUEST_DB_NAME);
+}
 
 // Safari（iPhone/iPad）的老毛病：新开的页面里第一次打开 IndexedDB 可能一直不响应，页面就卡在"加载中"。
 // 反复调 databases() 能把它唤醒（safari-14-idb-fix 的做法），响应了就停

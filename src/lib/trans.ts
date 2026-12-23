@@ -7,6 +7,9 @@
  * 这个文件不引用别的模块，Node 能直接跑它的单测（src/lib/trans.test.mjs）。
  */
 
+/** 卷面 JSON / 词框 / 译文 / 解析统一数据版本号：更新数据后递增即可同时穿透浏览器磁盘缓存与 SW 缓存 */
+export const PAPER_DATA_VER = "20261205a";
+
 /** 句子规范化：只留小写字母和数字，中间一个空格 */
 export function normSentence(text: string): string {
   return text
@@ -44,7 +47,7 @@ const cache = new Map<string, Promise<TransFile | null>>();
 export function loadTrans(paperId: string): Promise<TransFile | null> {
   let p = cache.get(paperId);
   if (!p) {
-    p = fetch(`/papers/trans/${encodeURIComponent(paperId)}.json`)
+    p = fetch(`/papers/trans/${encodeURIComponent(paperId)}.json?v=${PAPER_DATA_VER}`)
       .then(async (r) => {
         if (!r.ok || !/json/i.test(r.headers.get("content-type") ?? "")) return null;
         const data = (await r.json()) as TransFile;
@@ -57,6 +60,39 @@ export function loadTrans(paperId: string): Promise<TransFile | null> {
     cache.set(paperId, p);
   }
   return p;
+}
+
+/** 查词卡「本句义」数据（scripts/build_gloss.py 生成）：句子键 → {词（小写原形）: "vt. 表达"} */
+export interface GlossFile {
+  id: string;
+  version: number;
+  sentences: Record<string, Record<string, string>>;
+}
+
+const glossCache = new Map<string, Promise<GlossFile | null>>();
+
+/** 取一套卷的本句义数据，取法和 loadTrans 一样：没有、取不到都当没有 */
+export function loadGloss(paperId: string): Promise<GlossFile | null> {
+  let p = glossCache.get(paperId);
+  if (!p) {
+    p = fetch(`/papers/gloss/${encodeURIComponent(paperId)}.json?v=${PAPER_DATA_VER}`)
+      .then(async (r) => {
+        if (!r.ok || !/json/i.test(r.headers.get("content-type") ?? "")) return null;
+        const data = (await r.json()) as GlossFile;
+        return data && typeof data.sentences === "object" ? data : null;
+      })
+      .catch(() => {
+        glossCache.delete(paperId);
+        return null;
+      });
+    glossCache.set(paperId, p);
+  }
+  return p;
+}
+
+/** 本句义数据里这句、这个词的释义 */
+export function findGloss(file: GlossFile | null | undefined, sentence: string, word: string): string | null {
+  return file?.sentences[sentenceKey(sentence)]?.[word.toLowerCase().replace(/[^a-z'’-]/g, "")] ?? null;
 }
 
 /** 界面查一句译文的结果：ready 为假是译文层还在取；取完了 text 为 null 就是这句没有译文 */

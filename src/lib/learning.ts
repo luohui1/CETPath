@@ -67,19 +67,41 @@ function newCardRow(word: string, origin: CardRow["origin"], bookId?: string, no
   return { word, origin, bookId, createdAt: now, ...fromCard(createEmptyCard(new Date(now))) };
 }
 
-/** 加入生词本；同一句话不重复记出处。词同时进入记忆卡片 */
+/** 加入生词本；同一句话不重复记出处（若补齐了本句义则更新）。词同时进入记忆卡片 */
 export async function addToVocab(word: string, source?: Omit<VocabSource, "addedAt">, gloss?: DictEntry) {
   const now = Date.now();
   await db.transaction("rw", db.vocab, db.cards, async () => {
     const item = (await db.vocab.get(word)) ?? { word, addedAt: now, sources: [] };
     if (gloss) item.gloss = gloss;
-    if (source && !item.sources.some((s) => s.paperId === source.paperId && s.sentence === source.sentence)) {
-      item.sources.push({ ...source, addedAt: now });
+    if (source) {
+      const existing = item.sources.find((s) => s.paperId === source.paperId && s.sentence === source.sentence);
+      if (!existing) {
+        item.sources.push({ ...source, addedAt: now });
+      } else if (source.sense && !existing.sense) {
+        existing.sense = source.sense;
+      }
     }
     await db.vocab.put(item);
     const card = await db.cards.get(word);
     if (!card) await db.cards.put(newCardRow(word, "vocab", undefined, now));
     else if (card.origin === "book") await db.cards.update(word, { origin: "vocab" });
+  });
+}
+
+/** 补写某条真题出处的本句语境义（例如查词卡异步拿到 AI 本句义后回填） */
+export async function setVocabSourceSense(word: string, paperId: string, sentence: string, sense: string) {
+  const clean = sense.trim().slice(0, 80);
+  if (!clean) return;
+  await db.vocab.where("word").equals(word).modify((it) => {
+    let changed = false;
+    it.sources = it.sources.map((s) => {
+      if (s.paperId === paperId && s.sentence === sentence && s.sense !== clean) {
+        changed = true;
+        return { ...s, sense: clean };
+      }
+      return s;
+    });
+    if (!changed) return;
   });
 }
 
@@ -151,17 +173,18 @@ export async function todayStats() {
  * 组一轮背词队列：到期复习词在前，然后是新词（先生词本，再词书），
  * 新词数受每日目标限制，extraNew 用于"再来一组"。
  */
-export async function buildQueue(extraNew = 0): Promise<QueueItem[]> {
+export async function buildQueue(extraNew = 0, dailyNew?: number): Promise<QueueItem[]> {
   const now = Date.now();
   const settings = await getSettings();
+  dailyNew ??= settings.dailyNew;
   const due = await db.cards.where("due").belowOrEqual(now).toArray();
   const reviews = due
-    .filter((c) => c.state !== State.New)
+    .filter((c) => c.state !== State.New && !c.known)
     .sort((a, b) => a.due - b.due)
     .map((c) => ({ word: c.word, origin: c.origin, bookId: c.bookId, isNew: false }));
 
   const today = await todayStats();
-  let quota = Math.max(0, settings.dailyNew + extraNew - today.newWords);
+  let quota = Math.max(0, dailyNew + extraNew - today.newWords);
   const fresh: QueueItem[] = [];
   if (quota > 0) {
     const vocabCards = (await db.cards.where("state").equals(State.New).toArray()).filter((c) => c.origin === "vocab");
@@ -197,16 +220,17 @@ export async function buildQueue(extraNew = 0): Promise<QueueItem[]> {
 }
 
 /** 今天还有多少词要背 */
-export async function pendingCounts() {
+export async function pendingCounts(dailyNew?: number) {
   const now = Date.now();
   const settings = await getSettings();
+  dailyNew ??= settings.dailyNew;
   const dueReviews = await db.cards
     .where("due")
     .belowOrEqual(now)
-    .filter((c) => c.state !== State.New)
+    .filter((c) => c.state !== State.New && !c.known)
     .count();
   const today = await todayStats();
-  const newLeft = Math.max(0, settings.dailyNew - today.newWords);
+  const newLeft = Math.max(0, dailyNew - today.newWords);
   const vocabNew = await db.cards
     .where("state")
     .equals(State.New)
@@ -254,5 +278,6 @@ export function memoryLevel(row: CardRow | undefined) {
 
 /** 稳定度超过 21 天视为已掌握 */
 export function isMastered(row: CardRow) {
+  if (row.known) return true;
   return row.state === State.Review && row.stability >= 21;
 }
