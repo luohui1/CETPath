@@ -905,16 +905,17 @@ function SingleLineWorkbench({
     return u;
   }, []);
 
+  const pauseClip = clip.pause;
   const stopAllSeq = useCallback(() => {
     if (seqCancelRef.current) seqCancelRef.current.cancelled = true;
     seqCancelRef.current = null;
     for (const r of waitResolversRef.current) r();
     waitResolversRef.current.clear();
-    clip.pause();
+    pauseClip();
     localAudioRef.current?.pause();
     setLocalPlayKey(null);
     setComparing(false);
-  }, [clip]);
+  }, [pauseClip]);
 
   useEffect(() => {
     return () => {
