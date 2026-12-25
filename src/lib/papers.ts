@@ -1,9 +1,11 @@
+import { FINAL_ID, finalExamEnabled, finalEntry, mockEntries } from "./finalExam";
 import { PAPER_DATA_VER } from "./trans";
 
 /** 试卷数据格式，详见 docs/试卷数据格式.md */
-export type ExamId = "kaoyan1" | "kaoyan2" | "cet4" | "cet6" | "ielts-a" | "ielts-gt";
+export type ExamId = "ucas-b" | "kaoyan1" | "kaoyan2" | "cet4" | "cet6" | "ielts-a" | "ielts-gt";
 
 export const EXAMS: { id: ExamId; name: string; short: string }[] = [
+  ...(finalExamEnabled ? [{ id: "ucas-b" as const, name: "期末考试", short: "期末" }] : []),
   { id: "ielts-a", name: "雅思（A类学术）", short: "雅思 A" },
   { id: "ielts-gt", name: "雅思（G类培训）", short: "雅思 G" },
   { id: "cet4", name: "大学英语四级", short: "四级" },
@@ -112,6 +114,7 @@ export const KIND_NAMES: Record<SectionKind, string> = {
 
 /** 按考试叫法：四六级的阅读理解叫"仔细阅读" */
 export function kindName(kind: SectionKind, exam?: ExamId) {
+  if (exam === "ucas-b" && kind === "banked") return "七选五";
   return kind === "reading" && (exam === "cet4" || exam === "cet6") ? "仔细阅读" : KIND_NAMES[kind];
 }
 
@@ -204,14 +207,15 @@ export function loadPaperIndex(): Promise<PaperIndexItem[]> {
       if (!r.ok) throw new Error(`加载试卷目录失败：${r.status}`);
       const ct = r.headers.get("content-type") || "";
       if (ct.includes("text/html")) return (indexLoaded = []);
-      return (indexLoaded = await r.json());
+      const rows: PaperIndexItem[] = await r.json();
+      return (indexLoaded = finalExamEnabled ? [...rows, finalEntry, ...mockEntries] : rows);
     });
     indexPromise.catch(() => (indexPromise = null));
   }
   return indexPromise;
 }
 
-export type ExplainSource = "official" | "ai";
+export type ExplainSource = "official" | "ai" | "provided";
 
 /** 结构化解析（docs/设计任务-解析.md 第 2 节）：每段都可能没有，界面有哪段画哪段 */
 export interface ExplainFields {
@@ -295,12 +299,16 @@ export const peekPaper = (id: string) => paperLoaded.get(id);
 export function loadPaper(id: string): Promise<Paper> {
   if (!paperCache.has(id)) {
     // 解析层可能没有（还没整理过），拿不到就用试卷里自带的
-    const explain = fetch(`/papers/explain/${encodeURIComponent(id)}.json?v=${PAPER_DATA_VER}`)
+    const explainVersion = id.startsWith("ucas-b-") ? "ucas-1" : PAPER_DATA_VER;
+    const explain = fetch(`/papers/explain/${encodeURIComponent(id)}.json?v=${explainVersion}`)
       .then((r) => (r.ok ? (r.json() as Promise<ExplainFile>) : null))
       .catch(() => null);
     const p = fetch(`/papers/${encodeURIComponent(id)}.json?v=${PAPER_DATA_VER}`).then(async (r) => {
       if (!r.ok) throw new Error(r.status === 404 ? "没有找到这套试卷" : `加载试卷失败：${r.status}`);
       const paper = (await r.json()) as Paper;
+      if (paper.id === FINAL_ID) {
+        paper.note = "试卷一限时 100 分钟。请在作答栏输入两篇英文作文，交整卷后可在交卷单中申请 AI 批改。";
+      }
       if (SQUISH_FIXED_PDFS.has(paper.id) && paper.pdf?.src && !paper.pdf.src.includes("?")) {
         paper.pdf = { ...paper.pdf, src: `${paper.pdf.src}?v=2` };
       }

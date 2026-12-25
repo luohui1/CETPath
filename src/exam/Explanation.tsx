@@ -482,7 +482,7 @@ export function ExplanationCard({ q, mine, answer = true, title, action, classNa
     );
   }
   // 有官方解析原文就以官方为准（AI 整理的只是补充），只有官方缺的题才标"AI 解析"
-  const official = q.explanation && q.explanationBy !== "ai" ? q.explanation : undefined;
+  const official = q.explanation && q.explanationBy !== "ai" && q.explanationBy !== "provided" ? q.explanation : undefined;
   const by = official ? "official" : f ? q.explainBy : q.explanationBy;
   const choice = !!q.options?.length && !!q.answer;
   const brief = briefOf(q);

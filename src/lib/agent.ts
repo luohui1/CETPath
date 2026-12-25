@@ -23,7 +23,8 @@ export type ChatMsg = {
 // 只带最近几轮、每条截短：长对话也不会超过后端的请求上限
 const MAX_TURNS = 12;
 const MAX_CHARS = 3000;
-const trimTurns = (m: ChatMsg[]) =>
+// 只在同一次工具调用的后续请求里回传，不写入聊天记录。
+const trimTurns = (m: ChatMsg[], reasoning?: Map<string, string>) =>
   // 至少从最后一个提问开始带上：一轮里工具调用多了也不能把问题本身截掉
   m
     .slice(
@@ -45,7 +46,10 @@ const trimTurns = (m: ChatMsg[]) =>
         : {
             role: x.role,
             content: x.content.slice(0, MAX_CHARS),
-            ...(x.calls?.length ? { tool_calls: x.calls } : {}),
+            ...(x.calls?.length ? {
+              tool_calls: x.calls,
+              reasoning_content: reasoning?.get(x.calls[0].id),
+            } : {}),
           },
     );
 export type AgentScenario = "sentence" | "vocab" | "writing" | "listening" | "speaking" | "drill";
@@ -72,6 +76,8 @@ export type AgentContext = {
 };
 
 // 激活码：服务器设了激活码时，没激活的设备用不了 Agent（省模型额度）。输一次存在本机，每次请求带上
+export const thinkingKey = "yz-agent-thinking";
+export const thinkingEnabled = () => localStorage.getItem(thinkingKey) === "on";
 const CODE_KEY = "yz-agent-code";
 export const agentHeaders = (json = false): Record<string, string> => {
   const code = localStorage.getItem(CODE_KEY);
@@ -178,12 +184,14 @@ export async function streamChat(
   signal?: AbortSignal,
   tools = false,
   onThink?: (all: string) => void,
+  reasoning?: Map<string, string>,
 ): Promise<{ text: string; calls: ToolCall[] }> {
   const r = await fetch("/api/agent/chat", {
     method: "POST",
     headers: agentHeaders(true),
     body: JSON.stringify({
-      messages: trimTurns(messages),
+      messages: trimTurns(messages, reasoning),
+      thinking: tools ? Boolean(reasoning) : undefined,
       context,
       ...(await profileForPrompt()),
       model: pickedModel(),
@@ -198,6 +206,10 @@ export async function streamChat(
   let all = "";
   let calls: ToolCall[] = [];
   let think = "";
+  const finish = () => {
+    if (reasoning && calls.length) reasoning.set(calls[0].id, think);
+    return { text: all, calls };
+  };
   // 模型那边断了流又不关连接时，别让学习者一直看着"在想…"
   let stalled = false;
   let timer = 0;
@@ -221,7 +233,7 @@ export async function streamChat(
         buf = buf.slice(i + 2);
         if (!line.startsWith("data:")) continue;
         const payload = line.slice(5).trim();
-        if (payload === "[DONE]") return { text: all, calls };
+        if (payload === "[DONE]") return finish();
         const d = JSON.parse(payload) as {
           t?: string;
           think?: string;
@@ -229,7 +241,7 @@ export async function streamChat(
           calls?: ToolCall[];
         };
         if (d.error) throw new Error(d.error);
-        if (d.think) onThink?.((think += d.think));
+        if (d.think) { think += d.think; onThink?.(think); }
         if (d.t) onText((all += d.t));
         if (d.calls) calls = d.calls;
       }
@@ -237,7 +249,7 @@ export async function streamChat(
   } finally {
     clearTimeout(timer);
   }
-  return { text: all, calls };
+  return finish();
 }
 
 // 学习者在设置里改过、删过、清空过记忆的时间：整理期间有人动过，就丢掉这次整理的结果（它是按旧记忆算的）

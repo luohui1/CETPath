@@ -268,6 +268,7 @@ export function PaperReaderPage() {
     await updateAttempt(key, (a) => {
       a.answers = {};
       a.texts = {};
+      delete a.finalGrades;
       a.flags = [];
       a.struck = {};
       a.submittedAt = undefined;
