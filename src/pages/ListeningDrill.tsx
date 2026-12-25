@@ -739,7 +739,10 @@ export function ListeningDrillPage() {
                 >
                   <CaretLeft className="size-4" weight="bold" /> 返回选篇目录
                 </button>
-                <EmptyState title="该套真题暂无可切分听力片段" desc="请返回选篇目录挑选另一套真题。" />
+                <EmptyState
+                  title="该套试卷暂无逐句时间轴听力稿"
+                  desc="你仍可在「真题训练」或「专项训练」中整段播放音频做题；补充逐句时间轴数据后即可在此进行挖空听写与跟读训练。"
+                />
               </div>
             )}
             {pack && activeSeg && (

@@ -95,6 +95,17 @@ export function SpeakingPage() {
 
   if (error) return <EmptyState title="口语题库加载失败" desc={error} />;
   if (!data) return <LoadingBlock text="正在加载雅思口语题库…" />;
+  if (data.topics.length === 0) {
+    return (
+      <div>
+        <PageHeader title="雅思口语练习" desc="分段准备倒计时、麦克风录音回放与 AI 考官点评。" />
+        <EmptyState
+          title="尚未导入本地雅思口语题库"
+          desc="当前纯净数据包未内置口语题库（public/ielts/speaking.json）。你可以在本地导入个人合法持有的口语练习材料，或在左下角切换四六级/考研体验内置口语训练台。"
+        />
+      </div>
+    );
+  }
 
   if (activeTopic && qIdx !== undefined && /^\d+$/.test(qIdx)) {
     return (

@@ -77,15 +77,15 @@ export function IeltsPracticeView({ exam }: { exam: IeltsExamId }) {
     },
     {
       id: "writing",
-      label: "写作与机经",
+      label: "写作专项",
       icon: "pen",
-      sub: `${index.writingJj} 道机经题 + 剑雅大小作文`,
+      sub: index.writingJj > 0 ? `${index.writingJj} 道机经题 + 剑雅大小作文` : `${(index.papers ?? []).filter((p) => p.exam === exam && p.skills.includes("writing")).length} 套真题大小作文`,
     },
     {
       id: "speaking",
       label: "口语跟练",
       icon: "notebook",
-      sub: `${index.speakingTopics} 个当季话题 · 录音回放`,
+      sub: index.speakingTopics > 0 ? `${index.speakingTopics} 个当季话题 · 录音回放` : "分段计时 · 录音自测",
     },
   ];
 

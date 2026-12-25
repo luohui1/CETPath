@@ -2,10 +2,50 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
+import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
+
+const STATIC_DATA_ASSET_RE =
+  /^\/(papers|ielts|audio|dict)\/.*\.(?:json|pdf|mp3|wav|m4a|ogg|jpg|jpeg|png|webp|svg)$/i;
 
 export default defineConfig({
   plugins: [
+    {
+      name: "static-data-404",
+      configureServer(server) {
+        const pubDir = fileURLToPath(new URL("./public", import.meta.url));
+        server.middlewares.use((req, res, next) => {
+          if (req.method !== "GET" && req.method !== "HEAD") return next();
+          const pathname = (req.url ?? "").split("?")[0];
+          if (!STATIC_DATA_ASSET_RE.test(pathname)) return next();
+          let rel: string;
+          try {
+            rel = decodeURIComponent(pathname).replace(/^\/+/, "");
+          } catch {
+            return next();
+          }
+          const target = path.resolve(pubDir, rel);
+          if (
+            !target.startsWith(pubDir + path.sep) ||
+            !fs.existsSync(target) ||
+            !fs.statSync(target).isFile()
+          ) {
+            res.statusCode = 404;
+            res.setHeader("Cache-Control", "no-store");
+            if (pathname.toLowerCase().endsWith(".json")) {
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(req.method === "HEAD" ? undefined : '{"error":"not found"}');
+            } else {
+              res.setHeader("Content-Type", "text/plain; charset=utf-8");
+              res.end(req.method === "HEAD" ? undefined : "Not Found");
+            }
+            return;
+          }
+          next();
+        });
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -36,8 +76,8 @@ export default defineConfig({
         // pdf-lib（导出 PDF 才用，440KB）也不预缓存：慢网下第一次装的时候别和录音预下载抢带宽，用到时再取、存运行时缓存
         globIgnores: ["**/pdf.worker*", "**/pdf-lib-*.js", "**/ielts/**", "**/audio/**"],
         navigateFallback: "/index.html",
-        // AI 助教的后端和管理后台不归前端路由管
-        navigateFallbackDenylist: [/^\/api\//, /^\/admin/],
+        // AI 助教的后端、管理后台以及缺失的本地静态数据资源不归前端路由管
+        navigateFallbackDenylist: [/^\/api\//, /^\/admin/, STATIC_DATA_ASSET_RE],
         runtimeCaching: [
           {
             // pdf.js 解析器（见上面 globIgnores）：第一次开卷时存下，之后离线也能开卷

@@ -1,17 +1,31 @@
 // 校验 public/papers/*.json 的格式，并重新生成试卷目录 public/papers/index.json。
 // 新增或修改试卷后运行：npm run check:papers
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dir = path.join(root, "public/papers");
+const publicRoot = process.env.YZ_PUBLIC_DIR
+  ? path.resolve(process.env.YZ_PUBLIC_DIR)
+  : path.join(root, "public");
+const dir = path.join(publicRoot, "papers");
 const EXAMS = ["kaoyan1", "kaoyan2", "cet4", "cet6"];
 // banked：选词填空，matching：长篇阅读（段落信息匹配），reading：阅读理解 / 仔细阅读
 const KINDS = ["listening", "cloze", "banked", "matching", "reading", "order", "translation", "writing"];
 
-function check(paper, file) {
+function resolveSharedAudio(paper, byId) {
+  if (paper.audio) return { audio: paper.audio, badRef: null };
+  const sharedFrom =
+    paper.shared?.find((x) => x.section === "listening")?.from ??
+    paper.sections?.find((s) => s.kind === "listening" && s.from)?.from;
+  if (!sharedFrom) return { audio: null, badRef: null };
+  const srcPaper = byId.get(sharedFrom);
+  if (!srcPaper) return { audio: null, badRef: sharedFrom };
+  return { audio: srcPaper.audio ?? null, badRef: null };
+}
+
+function check(paper, file, byId) {
   const errors = [];
   const err = (msg) => errors.push(`${file}: ${msg}`);
   if (paper.id !== path.basename(file, ".json")) err(`id "${paper.id}" 和文件名不一致`);
@@ -20,13 +34,16 @@ function check(paper, file) {
   if (!paper.title) err("缺少 title");
   if (!Array.isArray(paper.sections) || !paper.sections.length) err("sections 不能为空");
 
+  const { audio: effAudio, badRef } = resolveSharedAudio(paper, byId);
+  if (badRef) err(`shared 引用了不存在的源试卷 ${badRef}`);
+
   const ids = new Set();
-  const segIds = new Set(paper.audio?.segments?.map((s) => s.id) ?? []);
+  const segIds = new Set(effAudio?.segments?.map((s) => s.id) ?? []);
   // 所有试卷都按原卷 PDF 显示
   if (!paper.pdf?.src || !paper.pdf?.words) err("缺少原卷 pdf（src 和 words）");
-  else for (const f of [paper.pdf.src, paper.pdf.words]) if (!existsSync(path.join(root, "public", f))) err(`原卷文件不存在：${f}`);
+  else for (const f of [paper.pdf.src, paper.pdf.words]) if (!existsSync(path.join(publicRoot, f))) err(`原卷文件不存在：${f}`);
   if (paper.audio) {
-    if (!existsSync(path.join(root, "public", paper.audio.src))) err(`音频文件不存在：${paper.audio.src}`);
+    if (!existsSync(path.join(publicRoot, paper.audio.src))) err(`音频文件不存在：${paper.audio.src}`);
     for (const s of paper.audio.segments ?? []) {
       if (!(s.end > s.start)) err(`听力分段 ${s.id} 的时间不对`);
     }
@@ -73,19 +90,30 @@ function unlisted(paper, questions) {
   return regular ? null : `${paper.year} 年 ${paper.month} 月不是正式场次`;
 }
 
+if (!existsSync(dir)) {
+  console.error(`目录不存在：${dir}`);
+  process.exit(1);
+}
+
 const index = [];
 const problems = [];
 const skipped = [];
+const loaded = [];
+const byId = new Map();
+
 for (const f of (await readdir(dir)).sort()) {
   if (!f.endsWith(".json") || f === "index.json") continue;
-  let paper;
   try {
-    paper = JSON.parse(await readFile(path.join(dir, f), "utf8"));
+    const paper = JSON.parse(await readFile(path.join(dir, f), "utf8"));
+    loaded.push([f, paper]);
+    if (typeof paper?.id === "string") byId.set(paper.id, paper);
   } catch (e) {
     problems.push(`${f}: JSON 格式错误：${e.message}`);
-    continue;
   }
-  const errs = check(paper, f);
+}
+
+for (const [f, paper] of loaded) {
+  const errs = check(paper, f, byId);
   problems.push(...errs);
   if (errs.length) continue;
   const questions = paper.sections.flatMap((s) => s.groups.flatMap((g) => g.questions));
@@ -94,6 +122,7 @@ for (const f of (await readdir(dir)).sort()) {
     skipped.push(`${paper.id}（${why}）`);
     continue;
   }
+  const { audio: effAudio } = resolveSharedAudio(paper, byId);
   index.push({
     id: paper.id,
     exam: paper.exam,
@@ -104,7 +133,7 @@ for (const f of (await readdir(dir)).sort()) {
     ...(paper.label ? { label: paper.label } : {}),
     ...(paper.sample ? { sample: true } : {}),
     questionCount: questions.length,
-    hasAudio: !!paper.audio,
+    hasAudio: !!effAudio,
     ...(paper.durationMinutes ? { durationMinutes: paper.durationMinutes } : {}),
     // 专项训练按部分列出
     sections: paper.sections.map((s) => {
@@ -124,13 +153,16 @@ for (const f of (await readdir(dir)).sort()) {
   });
 }
 
-index.sort((a, b) => b.year - a.year || (b.month ?? 0) - (a.month ?? 0) || (a.set ?? 0) - (b.set ?? 0));
-await writeFile(path.join(dir, "index.json"), JSON.stringify(index, null, 2) + "\n");
-
 if (problems.length) {
-  console.error(`发现 ${problems.length} 个问题（有问题的试卷不会进入目录）：`);
+  console.error(`发现 ${problems.length} 个问题（校验未通过，保留原 index.json 未覆写）：`);
   for (const p of problems) console.error("  - " + p);
   process.exitCode = 1;
+} else {
+  index.sort((a, b) => b.year - a.year || (b.month ?? 0) - (a.month ?? 0) || (a.set ?? 0) - (b.set ?? 0));
+  const outPath = path.join(dir, "index.json");
+  const tmpPath = `${outPath}.${process.pid}.tmp`;
+  await writeFile(tmpPath, JSON.stringify(index, null, 2) + "\n");
+  await rename(tmpPath, outPath);
+  console.log(`目录已生成：${index.length} 套试卷`);
+  if (skipped.length) console.log(`没进目录的 ${skipped.length} 套：${skipped.join("、")}`);
 }
-console.log(`目录已生成：${index.length} 套试卷`);
-if (skipped.length) console.log(`没进目录的 ${skipped.length} 套：${skipped.join("、")}`);

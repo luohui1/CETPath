@@ -168,6 +168,8 @@ export interface Paper {
   note?: string;
   durationMinutes?: number;
   audio?: PaperAudio;
+  /** 同场共享部分声明（如四六级第 3 套共享第 1/2 套听力） */
+  shared?: { section: string; from: string; basis?: string }[];
   /** 原卷 PDF，题目都在卷面上做 */
   pdf: PaperPdf;
   sections: Section[];
@@ -308,6 +310,15 @@ export function loadPaper(id: string): Promise<Paper> {
       }
       const ex = await explain;
       if (ex) applyExplain(paper, ex);
+      if (!paper.audio) {
+        const sharedFrom =
+          paper.shared?.find((x) => x.section === "listening")?.from ??
+          paper.sections?.find((s) => s.kind === "listening" && s.from)?.from;
+        if (sharedFrom && sharedFrom !== paper.id) {
+          const src = await loadPaper(sharedFrom).catch(() => null);
+          if (src?.audio) paper.audio = src.audio;
+        }
+      }
       paperLoaded.set(id, paper);
       return paper;
     });
